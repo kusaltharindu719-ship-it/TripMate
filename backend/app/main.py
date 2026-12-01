@@ -8,6 +8,16 @@ from app.api.driver import router as driver_router
 from app.api.transport import router as transport_router
 from app.api.restaurant_owner import router as restaurant_owner_router
 
+from app.api.provider_amenities import router as provider_amenities_router
+
+from app.api.accommodation_owner import (
+    router as accommodation_owner_router
+)
+
+from app.api.provider_extensions import (
+    router as provider_extensions_router
+)
+
 
 
 app = FastAPI(
@@ -23,6 +33,9 @@ app.include_router(restaurant_router)
 app.include_router(driver_router)
 app.include_router(transport_router)
 app.include_router(restaurant_owner_router)
+app.include_router(accommodation_owner_router)
+app.include_router(provider_extensions_router)
+app.include_router(provider_amenities_router)
 
 @app.get("/")
 def root():
