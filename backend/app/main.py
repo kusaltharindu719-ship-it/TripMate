@@ -10,6 +10,7 @@ from app.api.restaurant_owner import router as restaurant_owner_router
 
 from app.api.provider_amenities import router as provider_amenities_router
 from app.api.provider_offers import router as provider_offers_router
+from app.api.provider_images import router as provider_images_router
 
 from app.api.accommodation_owner import (
     router as accommodation_owner_router
@@ -38,6 +39,7 @@ app.include_router(accommodation_owner_router)
 app.include_router(provider_extensions_router)
 app.include_router(provider_amenities_router)
 app.include_router(provider_offers_router)
+app.include_router(provider_images_router)
 
 @app.get("/")
 def root():
