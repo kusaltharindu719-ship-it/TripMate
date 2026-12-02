@@ -6,6 +6,7 @@ import httpx
 
 from app.core.config import get_settings
 from app.core.security import CurrentUser, get_access_token, require_roles
+from app.api.restaurant_owner import verify_restaurant_ownership
 
 router = APIRouter(prefix="/traveler", tags=["Restaurant"])
 settings = get_settings()
@@ -340,3 +341,50 @@ async def add_restaurant_reservation_to_cart(
             "message": "Restaurant reservation added to cart successfully",
             "data": response.json() if response.content else {}
         }
+
+# Append to app/api/restaurant_owner.py on team baseline, once only.
+# Existing router must retain Depends(require_approved_provider).
+
+class FoodItemUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1)
+    price: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    currency: Optional[str] = Field(default=None, min_length=3, max_length=3)
+    is_available: Optional[bool] = None
+
+
+@router.get('/{restaurant_id}/menu-items')
+def get_owner_menu(restaurant_id: int, current_user: CurrentUser = Depends(require_roles('restaurant_owner')), token: str = Depends(get_access_token)):
+    verify_restaurant_ownership(restaurant_id, current_user, token)
+    try:
+        response = httpx.get(f'{settings.supabase_url}/rest/v1/food_items', headers=user_headers(token), params={'restaurant_id': f'eq.{restaurant_id}', 'select': '*', 'order': 'id.asc'}, timeout=10)
+    except httpx.RequestError:
+        raise HTTPException(502, 'Database unavailable') from None
+    if not response.is_success:
+        raise HTTPException(502, 'Unable to load menu')
+    return response.json()
+
+
+@router.patch('/{restaurant_id}/menu-items/{item_id}')
+def update_owner_menu_item(restaurant_id: int, item_id: int, payload: FoodItemUpdate, current_user: CurrentUser = Depends(require_roles('restaurant_owner')), token: str = Depends(get_access_token)):
+    verify_restaurant_ownership(restaurant_id, current_user, token)
+    data = payload.model_dump(exclude_unset=True)
+    if not data or any(value is None for value in data.values()):
+        raise HTTPException(422, 'Provide non-null changes')
+    if 'name' in data:
+        data['name'] = data['name'].strip()
+        if not data['name']:
+            raise HTTPException(422, 'Name cannot be blank')
+    if 'currency' in data:
+        data['currency'] = data['currency'].upper()
+        if not data['currency'].isascii() or not data['currency'].isalpha():
+            raise HTTPException(422, 'Invalid currency')
+    try:
+        response = httpx.patch(f'{settings.supabase_url}/rest/v1/food_items', headers=user_headers(token), params={'restaurant_id': f'eq.{restaurant_id}', 'id': f'eq.{item_id}'}, json=data, timeout=10)
+    except httpx.RequestError:
+        raise HTTPException(502, 'Database unavailable') from None
+    if not response.is_success:
+        raise HTTPException(400, 'Unable to update menu item')
+    result = response.json()
+    if not result:
+        raise HTTPException(404, 'Menu item not found')
+    return result[0]
