@@ -1,0 +1,69 @@
+.auth-screen .auth-story {
+  background: linear-gradient(180deg, #08251b22, #08251bef),
+    url("/images/ella.jpg") center / cover, #123f30;
+  justify-content: end;
+  padding: clamp(2rem, 6vw, 7rem);
+}
+
+.auth-location {
+  color: #d7eee4;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.auth-story .auth-story-title {
+  color: white;
+  font-size: clamp(2rem, 4.5vw, 4rem);
+  font-weight: 750;
+  letter-spacing: -0.045em;
+  line-height: 1.08;
+  margin: 0.5rem 0 0;
+  max-width: 13ch;
+}
+
+.auth-card-pro h1 {
+  font-size: clamp(1.7rem, 4vw, 2.2rem);
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  margin: 0 0 0.6rem;
+}
+
+.auth-card-pro .alert { margin-top: 1rem; }
+.auth-card-pro form button:focus-visible,
+.auth-card-pro a:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+
+.auth-card-pro select {
+  background: white;
+  border: 1px solid #d9e3de;
+  border-radius: 11px;
+  color: var(--ink);
+  display: block;
+  font: inherit;
+  margin-top: 7px;
+  padding: 13px 14px;
+  width: 100%;
+}
+
+.auth-password-input { position: relative; }
+.auth-password-input input { padding-right: 4.5rem; }
+
+.auth-password-input button {
+  background: transparent;
+  border: 0;
+  bottom: 0;
+  color: #16573e;
+  cursor: pointer;
+  font-weight: 700;
+  padding: 0 0.9rem;
+  position: absolute;
+  right: 0;
+  top: 7px;
+}
+
+.auth-inline-link { color: #16573e; font-weight: 700; justify-self: end; }
+.auth-optional { color: var(--muted); font-weight: 500; }
+.auth-route-status { margin: 12vh auto; max-width: 32rem; padding: 1rem; text-align: center; }
+
+@media (min-width: 651px) and (max-width: 900px) {
+  .auth-screen .auth-story { min-height: 14rem; }
+}

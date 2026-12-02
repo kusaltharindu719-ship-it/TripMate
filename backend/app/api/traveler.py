@@ -1,12 +1,9 @@
 from datetime import date, timedelta
-from app.core.supabase import get_service_supabase
-from typing import Optional
+from typing import Any, Optional
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, model_validator
-from typing import Any
-from typing import Any, Optional
 
 from app.core.config import get_settings
 from app.core.security import (
@@ -14,6 +11,7 @@ from app.core.security import (
     get_access_token,
     require_roles,
 )
+from app.core.supabase import get_service_supabase
 
 
 router = APIRouter(

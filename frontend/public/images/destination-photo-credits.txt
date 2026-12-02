@@ -1,0 +1,24 @@
+Explore Sri Lanka destination wallpapers
+
+Ella, Mirissa, Sigiriya, Kandy, Nuwara Eliya, and Yala use AI-generated
+destination illustrations supplied for TripMate, rather than documentary
+photographs. The original PNGs and their optimized WebP versions are stored
+in images/destinations.
+
+Credits for earlier photographs retained in the project
+
+Kandy Lake,Sri Lanka.jpg — Waseelisssa (CC0 1.0)
+https://commons.wikimedia.org/wiki/File:Kandy_Lake,Sri_Lanka.jpg
+
+Tea-plantation Nuwara Eliya-2567.jpg — Bergentroll (CC0 1.0)
+https://commons.wikimedia.org/wiki/File:Tea-plantation_Nuwara_Eliya-2567.jpg
+
+An Elephant in Yala National Park, Sri Lanka.jpg — Richard Mortel (CC BY 4.0)
+https://commons.wikimedia.org/wiki/File:An_Elephant_in_Yala_National_Park,_Sri_Lanka.jpg
+https://creativecommons.org/licenses/by/4.0/
+
+The Sigiriya Rock Fortress.jpg — Thushara Nadeeja (CC BY-SA 4.0)
+https://commons.wikimedia.org/wiki/File:The_Sigiriya_Rock_Fortress.jpg
+https://creativecommons.org/licenses/by-sa/4.0/
+
+These photographs were resized and converted to WebP for earlier destination cards.

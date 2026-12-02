@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import usePageLoad from "../components/usePageLoad";
 import { useNavigate, useParams } from "react-router-dom";
 import TravelerShell, { EmptyState, Loader } from "../components/TravelerShell";
 import { apiFetch } from "../services/api";
@@ -20,28 +21,28 @@ export default function TripDestinations() {
     notes: "",
   });
 
-  async function load() {
+  const load = useCallback(async (signal) => {
     setLoading(true);
     try {
       const [t, a, p] = await Promise.all([
-        apiFetch(`/traveler/trips/${tripId}`),
-        apiFetch("/traveler/destinations"),
-        apiFetch(`/traveler/trips/${tripId}/destinations`),
+        apiFetch(`/traveler/trips/${tripId}`, { signal }),
+        apiFetch("/traveler/destinations", { signal }),
+        apiFetch(`/traveler/trips/${tripId}/destinations`, { signal }),
       ]);
+      if (signal.aborted) return;
       setTrip(t);
       setAvailable(Array.isArray(a) ? a : []);
       setPlanned(Array.isArray(p) ? p : []);
       setForm((x) => ({ ...x, visit_order: (Array.isArray(p) ? p.length : 0) + 1 }));
     } catch (e) {
+      if (signal.aborted) return;
       setMsg({ type: "error", text: e.message });
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }
-
-  useEffect(() => {
-    load();
   }, [tripId]);
+
+  const reloadDestinations = usePageLoad(load);
 
   const ids = useMemo(() => new Set(planned.map((p) => p.destination_id)), [planned]);
   const choices = available.filter((d) => !ids.has(d.id));
@@ -97,7 +98,7 @@ export default function TripDestinations() {
         planned_departure_date: "",
         notes: "",
       });
-      await load();
+      await reloadDestinations();
     } catch (e) {
       setMsg({ type: "error", text: e.message });
     } finally {

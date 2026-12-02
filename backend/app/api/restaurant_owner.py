@@ -7,11 +7,13 @@ from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
 from app.core.security import CurrentUser, get_access_token, require_roles
+from app.api.provider_verification import require_approved_provider
 
 
 router = APIRouter(
     prefix="/provider/restaurants",
     tags=["Restaurant Owner"],
+    dependencies=[Depends(require_approved_provider)],
 )
 
 settings = get_settings()

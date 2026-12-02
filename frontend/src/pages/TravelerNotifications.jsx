@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import usePageLoad from "../components/usePageLoad";
 import { Link, useNavigate } from "react-router-dom";
 import TravelerShell, { Badge, EmptyState, Loader } from "../components/TravelerShell";
 import { apiFetch } from "../services/api";
@@ -11,22 +12,22 @@ export default function TravelerNotifications() {
   const [markingAll, setMarkingAll] = useState(false);
   const [msg, setMsg] = useState({ type: "", text: "" });
 
-  async function loadNotifications() {
+  const loadNotifications = useCallback(async (signal) => {
     setLoading(true);
     try {
-      const data = await apiFetch("/traveler/notifications");
+      const data = await apiFetch("/traveler/notifications", { signal });
+      if (signal.aborted) return;
       setNotifications(Array.isArray(data?.notifications) ? data.notifications : []);
       setUnreadCount(data?.unread_count || 0);
     } catch (e) {
+      if (signal.aborted) return;
       setMsg({ type: "error", text: e.message });
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }
-
-  useEffect(() => {
-    loadNotifications();
   }, []);
+
+  usePageLoad(loadNotifications);
 
   async function markAllRead() {
     setMarkingAll(true);

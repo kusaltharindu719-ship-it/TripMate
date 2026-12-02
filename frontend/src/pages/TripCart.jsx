@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
+import usePageLoad from "../components/usePageLoad";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import TravelerShell, { Badge, EmptyState, Loader } from "../components/TravelerShell";
+import TravelerShell, { EmptyState, Loader } from "../components/TravelerShell";
 import { apiFetch } from "../services/api";
 
 export default function TripCart() {
@@ -12,21 +13,21 @@ export default function TripCart() {
   const [checkingOut, setCheckingOut] = useState(false);
   const [msg, setMsg] = useState({ type: "", text: "" });
 
-  async function loadCart() {
+  const loadCart = useCallback(async (signal) => {
     setLoading(true);
     try {
-      const data = await apiFetch(`/traveler/trips/${tripId}/cart`);
+      const data = await apiFetch(`/traveler/trips/${tripId}/cart`, { signal });
+      if (signal.aborted) return;
       setCart(data);
     } catch (e) {
+      if (signal.aborted) return;
       setMsg({ type: "error", text: e.message });
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }
-
-  useEffect(() => {
-    loadCart();
   }, [tripId]);
+
+  const reloadCart = usePageLoad(loadCart);
 
   async function removeItem(itemId) {
     setRemovingId(itemId);
@@ -36,7 +37,7 @@ export default function TripCart() {
         method: "DELETE",
       });
       setMsg({ type: "success", text: "Item removed from cart." });
-      await loadCart();
+      await reloadCart();
     } catch (e) {
       setMsg({ type: "error", text: e.message });
     } finally {
@@ -67,12 +68,10 @@ export default function TripCart() {
   const items = cart?.items || [];
   const trip = cart?.trip;
 
-  const totalAmount = useMemo(() => {
-    return items.reduce((acc, item) => {
-      const price = Number(item.total_price || item.unit_price || 0);
-      return acc + price;
-    }, 0);
-  }, [items]);
+  const totalAmount = items.reduce((acc, item) => {
+    const price = Number(item.total_price || item.unit_price || 0);
+    return acc + price;
+  }, 0);
 
   const currency = items[0]?.currency || trip?.currency || "LKR";
 

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import usePageLoad from "../components/usePageLoad";
 import { useNavigate } from "react-router-dom";
 import TravelerShell from "../components/TravelerShell";
 import { Badge, EmptyState, ErrorState, Loader } from "../components/Ui";
@@ -14,20 +15,21 @@ export default function TravelerDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  async function loadData() {
+  const loadData = useCallback(async (signal) => {
     setLoading(true);
     setError("");
 
     try {
       const [me, tripData, placeData, bookingData, updateData] =
         await Promise.all([
-          getCurrentUser(),
-          apiFetch("/traveler/trips"),
-          apiFetch("/traveler/destinations"),
-          apiFetch("/traveler/bookings").catch(() => ({ bookings: [] })),
-          apiFetch("/traveler/notifications").catch(() => ({ unread_count: 0 })),
+          getCurrentUser({ signal }),
+          apiFetch("/traveler/trips", { signal }),
+          apiFetch("/traveler/destinations", { signal }),
+          apiFetch("/traveler/bookings", { signal }).catch(() => ({ bookings: [] })),
+          apiFetch("/traveler/notifications", { signal }).catch(() => ({ unread_count: 0 })),
         ]);
 
+      if (signal.aborted) return;
       if (me?.user?.role !== "traveler") {
         throw new Error("Traveler access required.");
       }
@@ -38,16 +40,15 @@ export default function TravelerDashboard() {
       setBookings(bookingData?.bookings || []);
       setUpdates(updateData || { unread_count: 0 });
     } catch (err) {
+      if (signal.aborted) return;
       setError(err.message);
       if (err.message.includes("session expired")) navigate("/login");
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }
+  }, [navigate]);
 
-  useEffect(() => {
-    loadData();
-  }, []);
+  const reloadDashboard = usePageLoad(loadData);
 
   const currentTrip = useMemo(() => trips[0], [trips]);
 
@@ -63,7 +64,7 @@ export default function TravelerDashboard() {
       }
     >
       {loading && <Loader />}
-      {!loading && error && <ErrorState message={error} onRetry={loadData} />}
+      {!loading && error && <ErrorState message={error} onRetry={reloadDashboard} />}
 
       {!loading && !error && (
         <>

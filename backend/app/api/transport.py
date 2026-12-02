@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
-from datetime import date, time, datetime
+from datetime import datetime
 import httpx
 from app.core.config import get_settings
 from app.core.security import CurrentUser, get_access_token, require_roles
+from app.api.provider_verification import require_approved_provider
 
 router = APIRouter(tags=["Transport"])
 settings = get_settings()
@@ -108,7 +109,7 @@ def get_traveler_requests(
     return response.json()
 
 # 3. GET /driver/transport-requests/open[cite: 5]
-@router.get("/driver/transport-requests/open")
+@router.get("/driver/transport-requests/open", dependencies=[Depends(require_approved_provider)])
 def get_open_requests(
     current_user: CurrentUser = Depends(require_roles("driver")),
     token: str = Depends(get_access_token)
@@ -123,7 +124,7 @@ def get_open_requests(
     return response.json()
 
 # 4. POST /driver/transport-requests/{request_id}/bids[cite: 5]
-@router.post("/driver/transport-requests/{request_id}/bids")
+@router.post("/driver/transport-requests/{request_id}/bids", dependencies=[Depends(require_approved_provider)])
 def submit_bid(
     request_id: int,
     payload: BidCreate,

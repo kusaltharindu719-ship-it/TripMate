@@ -4,6 +4,7 @@ import httpx
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
+from supabase_auth.errors import AuthApiError, AuthError
 
 from app.core.config import get_settings
 from app.core.supabase import get_public_supabase
@@ -11,6 +12,7 @@ from app.core.supabase import get_public_supabase
 
 bearer_scheme = HTTPBearer(auto_error=False)
 settings = get_settings()
+ACCOUNT_ROLES = frozenset({"traveler", "restaurant_owner", "accommodation_owner", "driver", "admin"})
 
 
 class CurrentUser(BaseModel):
@@ -53,16 +55,22 @@ def get_current_user(
             )
 
         auth_user = auth_response.user
+        if auth_user.email and not auth_user.email_confirmed_at:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Verify your email before signing in.")
 
     except HTTPException:
         raise
 
-    except Exception:
+    except AuthApiError as error:
+        if error.status >= 500 or error.status == 429:
+            raise HTTPException(503, "Authentication is temporarily unavailable.") from None
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired authentication token",
             headers={"WWW-Authenticate": "Bearer"},
-        )
+        ) from None
+    except (AuthError, httpx.RequestError):
+        raise HTTPException(503, "Authentication is temporarily unavailable.") from None
 
     try:
         response = httpx.get(
@@ -94,13 +102,16 @@ def get_current_user(
         )
 
     profile = profiles[0]
+    role = profile.get("role")
+    if not isinstance(role, str) or role not in ACCOUNT_ROLES:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This account does not have a supported role.")
 
     return CurrentUser(
         id=str(auth_user.id),
         email=auth_user.email,
         full_name=profile.get("full_name"),
         phone=profile.get("phone"),
-        role=profile["role"],
+        role=role,
     )
 
 

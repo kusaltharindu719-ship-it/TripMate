@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="sky" x2="1" y2="1">
+      <stop stop-color="#ff9c54"/><stop offset=".58" stop-color="#f97854"/><stop offset="1" stop-color="#e95362"/>
+    </linearGradient>
+    <linearGradient id="ridge" x2=".75" y2="1">
+      <stop stop-color="#151831"/><stop offset=".58" stop-color="#231e43"/><stop offset="1" stop-color="#33227b"/>
+    </linearGradient>
+    <radialGradient id="reflection" cx=".25" cy=".08" r=".8">
+      <stop stop-color="#ffbd82" stop-opacity=".38"/><stop offset="1" stop-color="#ffbd82" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="foothills" x2="1" y1="1" y2="1">
+      <stop stop-color="#592996"/><stop offset=".56" stop-color="#3334a1"/><stop offset="1" stop-color="#126add"/>
+    </linearGradient>
+    <clipPath id="disc"><circle cx="24" cy="24" r="22"/></clipPath>
+  </defs>
+  <g clip-path="url(#disc)">
+    <path fill="url(#sky)" d="M0 0h48v48H0z"/>
+    <path fill="url(#reflection)" d="M0 0h48v27H0z"/>
+    <circle cx="33" cy="13" r="5" fill="#ffad86"/>
+    <path fill="url(#ridge)" d="M0 33 12 23l6 5 10-13 20 19v14H0z"/>
+    <path fill="url(#foothills)" d="m0 36 15-7 10 6 8-5 15 10v8H0z"/>
+    <path fill="none" stroke="#6d9dff" stroke-opacity=".8" stroke-width="1" stroke-linecap="round" d="M17 39c5-2 10-2 15-1"/>
+    <path fill="none" stroke="#ff987d" stroke-opacity=".8" stroke-linecap="round" d="M7 16a18 18 0 0 1 8-8"/>
+  </g>
+</svg>

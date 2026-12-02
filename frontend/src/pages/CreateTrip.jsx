@@ -1,18 +1,21 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import TravelerShell from "../components/TravelerShell";
 import { apiFetch } from "../services/api";
+import { clearPlanner, readPlanner } from "../auth/planner";
 
 export default function CreateTrip() {
   const navigate = useNavigate();
+  const [query] = useSearchParams();
+  const [draft] = useState(() => readPlanner(query));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [form, setForm] = useState({
-    trip_name: "",
-    start_location: "",
-    start_date: "",
-    end_date: "",
-    adult_count: 1,
+    trip_name: draft.get("destination") ? `Trip to ${draft.get("destination")}` : "",
+    start_location: draft.get("origin") || "",
+    start_date: draft.get("start") || "",
+    end_date: draft.get("end") || "",
+    adult_count: Number(draft.get("travelers") || 1),
     child_count: 0,
     budget: "",
     currency: "LKR",
@@ -41,6 +44,7 @@ export default function CreateTrip() {
           special_requirements: form.special_requirements || null,
         }),
       });
+      if (draft.size) clearPlanner();
       navigate(`/traveler/trips/${data.id}`);
     } catch (e) {
       setError(e.message);
@@ -66,6 +70,10 @@ export default function CreateTrip() {
         </div>
 
         {error && <div className="alert alert-error">{error}</div>}
+        {draft.size > 0 && <p className="alert alert-info">
+          Review the details from your Home planner. Confirm your starting location and choose
+          your destination and {draft.get("rooms") ? `${draft.get("rooms")} requested room(s)` : "rooms"} after creating the trip.
+        </p>}
 
         <form className="pro-form" onSubmit={submit}>
           <div className="field full">

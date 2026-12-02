@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import usePageLoad from "../components/usePageLoad";
 import { useNavigate, useParams } from "react-router-dom";
 import TravelerShell from "../components/TravelerShell";
 import { Badge, ErrorState, Loader } from "../components/Ui";
@@ -22,30 +23,30 @@ export default function TripDetails() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  async function loadTrip() {
+  const loadTrip = useCallback(async (signal) => {
     setLoading(true);
     setError("");
 
     try {
       const [tripData, stopData, cartData] = await Promise.all([
-        apiFetch(`/traveler/trips/${tripId}`),
-        apiFetch(`/traveler/trips/${tripId}/destinations`).catch(() => []),
-        apiFetch(`/traveler/trips/${tripId}/cart`).catch(() => ({ item_count: 0 })),
+        apiFetch(`/traveler/trips/${tripId}`, { signal }),
+        apiFetch(`/traveler/trips/${tripId}/destinations`, { signal }).catch(() => []),
+        apiFetch(`/traveler/trips/${tripId}/cart`, { signal }).catch(() => ({ item_count: 0 })),
       ]);
 
+      if (signal.aborted) return;
       setTrip(tripData);
       setStops(Array.isArray(stopData) ? stopData : []);
       setCart(cartData || { item_count: 0 });
     } catch (err) {
+      if (signal.aborted) return;
       setError(err.message);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }
-
-  useEffect(() => {
-    loadTrip();
   }, [tripId]);
+
+  const reloadTrip = usePageLoad(loadTrip);
 
   return (
     <TravelerShell
@@ -55,7 +56,7 @@ export default function TripDetails() {
       actions={<button className="btn btn-light" onClick={() => navigate("/traveler")}>← Dashboard</button>}
     >
       {loading && <Loader text="Opening your trip..." />}
-      {!loading && error && <ErrorState message={error} onRetry={loadTrip} />}
+      {!loading && error && <ErrorState message={error} onRetry={reloadTrip} />}
 
       {!loading && trip && !error && (
         <>

@@ -1,14 +1,8 @@
-import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
-import { logoutUser } from "../services/api";
+import { useLogout } from "../auth/session";
 
 export default function RoleDashboard({ role, title }) {
-  const navigate = useNavigate();
-
-  const logout = () => {
-    logoutUser();
-    navigate("/login");
-  };
+  const logout = useLogout();
 
   return (
     <div className="role-dashboard">

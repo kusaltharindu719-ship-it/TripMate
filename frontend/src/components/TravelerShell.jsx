@@ -1,12 +1,11 @@
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink } from "react-router-dom";
 import Navbar from "./Navbar";
-import { logoutUser } from "../services/api";
+import { useLogout } from "../auth/session";
 
 export { Badge, EmptyState, ErrorState, Loader } from "./Ui";
 
 export default function TravelerShell({ children, eyebrow, title, subtitle, actions }) {
-  const navigate = useNavigate();
-  const logout = () => { logoutUser(); navigate("/login"); };
+  const logout = useLogout();
   return (
     <div className="app-shell">
       <Navbar />

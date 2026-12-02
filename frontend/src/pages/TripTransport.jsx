@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import usePageLoad from "../components/usePageLoad";
 import { useNavigate, useParams } from "react-router-dom";
 import TravelerShell, { Badge, EmptyState, Loader } from "../components/TravelerShell";
 import { apiFetch } from "../services/api";
@@ -13,25 +14,25 @@ export default function TripTransport() {
   const [creating, setCreating] = useState(false);
   const [msg, setMsg] = useState({ type: "", text: "" });
 
-  async function load() {
+  const load = useCallback(async (signal) => {
     setLoading(true);
     try {
       const [reqData, destData] = await Promise.all([
-        apiFetch("/traveler/transport-requests").catch(() => []),
-        apiFetch(`/traveler/trips/${tripId}/destinations`).catch(() => []),
+        apiFetch("/traveler/transport-requests", { signal }).catch(() => []),
+        apiFetch(`/traveler/trips/${tripId}/destinations`, { signal }).catch(() => []),
       ]);
+      if (signal.aborted) return;
       setRequests(Array.isArray(reqData) ? reqData : []);
       setDestinations(Array.isArray(destData) ? destData : []);
     } catch (e) {
+      if (signal.aborted) return;
       setMsg({ type: "error", text: e.message });
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }
-
-  useEffect(() => {
-    load();
   }, [tripId]);
+
+  usePageLoad(load);
 
   async function create() {
     if (destinations.length === 0) {

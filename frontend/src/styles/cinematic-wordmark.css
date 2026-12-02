@@ -1,0 +1,62 @@
+.wall-wordmark-scene {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  /* Match the wallpaper's centered object-fit: cover geometry. */
+  mask: url("/images/sigiriya-type-mask.svg") center / cover no-repeat;
+}
+
+.wall-wordmark {
+  position: absolute;
+  top: clamp(102px, 15.7dvh, 180px);
+  left: 52%;
+  translate: -50% 0;
+  color: transparent;
+  background: linear-gradient(180deg,
+    #fffefaef 12%, #f5eeeecc 40%, #e6e6ed80 67%, #c9d7ed18 92%, #c9d7ed00 100%);
+  background-clip: text;
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  font-size: clamp(80px, 12.7vw, 260px);
+  font-weight: 800;
+  line-height: .96;
+  letter-spacing: -.055em;
+  white-space: nowrap;
+  filter: drop-shadow(0 5px 13px #182a4555);
+  animation: wall-wordmark-rise 1.9s cubic-bezier(.17, .68, .26, 1) both;
+}
+
+.wall-wordmark-scene-outline {
+  /* Subtract the original visibility mask to retain only the rock cutout. */
+  mask: linear-gradient(#fff, #fff), url("/images/sigiriya-type-mask.svg") center / cover no-repeat;
+  mask-composite: subtract;
+}
+
+.wall-wordmark-outline {
+  background: none;
+  -webkit-text-stroke: 1px rgb(255 248 232 / .4);
+  mask-image: linear-gradient(180deg,
+    #000 12%, #000d 40%, rgb(0 0 0 / .54) 67%, #0000001a 92%, transparent 100%);
+  filter: none;
+}
+
+@keyframes wall-wordmark-rise {
+  from {
+    opacity: 0;
+    transform: translateY(56px);
+    filter: blur(3px) drop-shadow(0 5px 13px #182a4530);
+  }
+}
+
+@media (max-width: 800px) {
+  .wall-wordmark { font-size: clamp(65px, 12vw, 96px); top: max(102px, 16dvh); }
+}
+
+@media (max-width: 520px) {
+  .wall-wordmark-scene { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wall-wordmark { animation: none; }
+}

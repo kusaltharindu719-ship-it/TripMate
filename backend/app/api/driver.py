@@ -3,6 +3,7 @@ from pydantic import BaseModel, Field
 import httpx
 from app.core.config import get_settings
 from app.core.security import CurrentUser, get_access_token, require_roles
+from app.api.provider_verification import require_approved_provider
 
 router = APIRouter(prefix="/driver", tags=["Driver"])
 settings = get_settings()
@@ -71,7 +72,7 @@ def get_driver_availability(
     data = response.json()
     return {"is_accepting_requests": data[0].get("is_accepting_requests")} if data else {}
 
-@router.patch("/availability")
+@router.patch("/availability", dependencies=[Depends(require_approved_provider)])
 def update_driver_availability(
     payload: AvailabilityUpdate,
     current_user: CurrentUser = Depends(require_roles("driver")),

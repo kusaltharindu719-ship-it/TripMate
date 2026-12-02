@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import usePageLoad from "../components/usePageLoad";
 import { Link, useNavigate } from "react-router-dom";
 import TravelerShell, { Badge, EmptyState, Loader } from "../components/TravelerShell";
 import { apiFetch } from "../services/api";
@@ -15,21 +16,21 @@ export default function TravelerBookings() {
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [msg, setMsg] = useState({ type: "", text: "" });
 
-  async function loadBookings() {
+  const loadBookings = useCallback(async (signal) => {
     setLoading(true);
     try {
-      const data = await apiFetch("/traveler/bookings");
+      const data = await apiFetch("/traveler/bookings", { signal });
+      if (signal.aborted) return;
       setBookings(Array.isArray(data?.bookings) ? data.bookings : []);
     } catch (e) {
+      if (signal.aborted) return;
       setMsg({ type: "error", text: e.message });
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }
-
-  useEffect(() => {
-    loadBookings();
   }, []);
+
+  const reloadBookings = usePageLoad(loadBookings);
 
   async function viewDetails(booking) {
     setSelectedBooking(booking);
@@ -57,7 +58,7 @@ export default function TravelerBookings() {
       setMsg({ type: "success", text: "Cancellation request submitted." });
       setShowCancelModal(false);
       setCancelReason("");
-      await loadBookings();
+      await reloadBookings();
       await viewDetails(selectedBooking);
     } catch (e) {
       setMsg({ type: "error", text: e.message });

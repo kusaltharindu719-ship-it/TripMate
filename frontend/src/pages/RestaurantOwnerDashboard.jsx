@@ -1,1 +1,6 @@
-export default function RestaurantOwnerDashboard() { return <h1>Restaurant Owner Dashboard</h1> }
+import ProviderWorkspace from "../components/ProviderWorkspace";
+
+export default function RestaurantOwnerDashboard() {
+  return <ProviderWorkspace title="Restaurant owner" propertyEndpoint="/provider/restaurants/"
+    pages={["Restaurants", "Menu Management", "Opening Hours", "Reservations"]} />;
+}

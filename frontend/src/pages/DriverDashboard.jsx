@@ -1,1 +1,6 @@
-export default function DriverDashboard() { return <h1>Driver Dashboard</h1> }
+import ProviderWorkspace from "../components/ProviderWorkspace";
+
+export default function DriverDashboard() {
+  return <ProviderWorkspace title="Driver" propertyEndpoint="/driver/vehicles" driver
+    pages={["Vehicles", "Available Requests", "My Bids", "Assigned Trips"]} />;
+}
