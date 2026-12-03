@@ -26,14 +26,14 @@ async def get_traveler_restaurants(
     async with httpx.AsyncClient() as client:
         url = f"{settings.supabase_url}/rest/v1/restaurants?select=*&is_active=eq.true"
         response = await client.get(url, headers=user_headers(token))
-        
+
         if response.status_code != 200:
-            
+
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Failed to fetch restaurants"
             )
-        
+
         return response.json()
 
         # 2.Onerestaurant detail
@@ -46,20 +46,20 @@ async def get_traveler_restaurant_by_id(
     async with httpx.AsyncClient() as client:
         url = f"{settings.supabase_url}/rest/v1/restaurants?id=eq.{restaurant_id}&select=*"
         response = await client.get(url, headers=user_headers(token))
-        
+
         if response.status_code != 200:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Failed to fetch restaurant details"
             )
-        
+
         data = response.json()
         if not data:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Restaurant not found"
             )
-            
+
         return data[0]
 
 
@@ -83,13 +83,13 @@ async def get_restaurant_food_items(
             )
         url = f"{settings.supabase_url}/rest/v1/food_items?restaurant_id=eq.{restaurant_id}&select=*"
         response = await client.get(url, headers=user_headers(token))
-        
+
         if response.status_code != 200:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Failed to fetch food items"
             )
-            
+
         return response.json()
 
 
@@ -112,10 +112,10 @@ async def get_restaurant_buffets(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Restaurant not found"
             )
-       
+
         url = f"{settings.supabase_url}/rest/v1/buffet_packages"
         response = await client.get(
-            url, 
+            url,
             headers=user_headers(token),
             params={
                 "restaurant_id": f"eq.{restaurant_id}",
@@ -128,7 +128,7 @@ async def get_restaurant_buffets(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Failed to fetch buffet packages"
             )
-            
+
         return response.json()
 
 
@@ -154,7 +154,7 @@ async def get_restaurant_offers(
             )
         url = f"{settings.supabase_url}/rest/v1/restaurant_offers"
         response = await client.get(
-            url, 
+            url,
             headers=user_headers(token),
             params={
                 "restaurant_id": f"eq.{restaurant_id}",
@@ -167,7 +167,7 @@ async def get_restaurant_offers(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Failed to fetch offers"
             )
-            
+
         return response.json()
 
 
@@ -192,20 +192,20 @@ async def get_restaurant_opening_hours(
             )
         url = f"{settings.supabase_url}/rest/v1/restaurant_opening_hours"
         response = await client.get(
-            url, 
+            url,
             headers=user_headers(token),
             params={
                 "restaurant_id": f"eq.{restaurant_id}",
                 "select": "*"
             }
         )
-        
+
         if response.status_code != 200:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Failed to fetch opening hours"
             )
-            
+
         return response.json()
 
 
@@ -291,7 +291,7 @@ async def add_buffet_to_cart(
             "message": "Buffet package added to cart successfully",
             "data": response.json() if response.content else {}
         }
-        # Restaurant reservation cart  Pydantic model 
+        # Restaurant reservation cart  Pydantic model
 class AddReservationCartItem(BaseModel):
     restaurant_id: int
     reservation_date: date
