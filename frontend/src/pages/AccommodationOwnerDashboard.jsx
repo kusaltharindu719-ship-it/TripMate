@@ -126,6 +126,80 @@ function PropertyCard({ property, onSelect }) {
   </article>;
 }
 
+function RoomOperations({ properties, availability }) {
+  const [property, setProperty] = useState("");
+  const [rooms, setRooms] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async signal => {
+    if (!property) return;
+    try {
+      const data = await apiFetch(endpoint + property + "/room-types", { signal });
+      if (!Array.isArray(data?.room_types)) throw new Error("Invalid room types response.");
+      if (!signal.aborted) setRooms(data.room_types);
+    } catch (error) {
+      if (!signal.aborted) { setFailed(true); setMessage(error.message); }
+    }
+  }, [property]);
+  const reload = usePageLoad(load);
+  async function save(event) {
+    event.preventDefault();
+    if (busy || !property) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const payload = availability ? [{
+      room_type_id: Number(fields.get("room")), date: fields.get("date"),
+      available_rooms: Number(fields.get("stock")),
+      price_override: fields.get("price") === "" ? null : Number(fields.get("price")),
+    }] : {
+      name: String(fields.get("name")).trim(), max_adults: Number(fields.get("guests")),
+      max_guests: Number(fields.get("guests")), base_price_per_night: Number(fields.get("price")),
+      total_rooms: Number(fields.get("stock")),
+    };
+    setBusy(true);
+    setMessage("");
+    try {
+      await apiFetch(endpoint + property + (availability ? "/room-availability" : "/room-types"), {
+        method: availability ? "PUT" : "POST", body: JSON.stringify(payload),
+      });
+      form.reset();
+      setFailed(false);
+      setMessage("Saved.");
+      await reload();
+    } catch (error) {
+      setFailed(true);
+      setMessage(error.message);
+    } finally { setBusy(false); }
+  }
+  return <section className="ao-panel">
+    <h2>{availability ? "Room availability" : "Room types"}</h2>
+    {message && <WorkspaceNotice tone={failed ? "error" : "success"}>{message}</WorkspaceNotice>}
+    <label>Property<select value={property} disabled={busy} onChange={event => {
+      setRooms([]); setMessage(""); setProperty(event.target.value);
+    }}><option value="">Choose a property</option>{properties.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+    {property && <form className="ao-form" key={property} onSubmit={save}>
+      {availability ? <>
+        <label>Room type<select name="room" required><option value="">Choose a room</option>
+          {rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}
+        </select></label>
+        <label>Date<input type="date" name="date" required /></label>
+      </> : <>
+        <label>Room type name<input name="name" required /></label>
+        <label>Guest capacity<input name="guests" type="number" min="1" required /></label>
+      </>}
+      <label>{availability ? "Available rooms" : "Total rooms"}<input name="stock" type="number" min={availability ? 0 : 1} required /></label>
+      <label>{availability ? "Price override (optional, LKR)" : "Nightly price (LKR)"}<input name="price" type="number" min="0" step="0.01" required={!availability} /></label>
+      <button className="ao-primary" disabled={busy}>Save {availability ? "availability" : "room type"}</button>
+    </form>}
+    {!availability && property && rooms.length > 0 && <WorkspaceTable rows={rooms} columns={[
+      { label: "Room", value: room => room.name },
+      { label: "Nightly price", value: room => room.currency + " " + room.base_price_per_night },
+      { label: "Inventory", value: room => room.total_rooms },
+    ]} />}
+  </section>;
+}
+
 export default function AccommodationOwnerDashboard() {
   const { user } = useSession();
   const [active, setActive] = useState("Overview");
@@ -308,7 +382,8 @@ export default function AccommodationOwnerDashboard() {
       {active === "Profile" && <section className="ao-panel"><h2>Account details</h2>
         <dl className="workspace-details"><dt>Name</dt><dd>{user?.full_name || "—"}</dd><dt>Email</dt><dd>{user?.email || "—"}</dd><dt>Phone</dt><dd>{user?.phone || "—"}</dd><dt>Role</dt><dd>Accommodation owner</dd></dl>
       </section>}
-      {["Rooms", "Availability", "Bookings"].includes(active) && <WorkspaceNotice>
+      {approved && ["Rooms", "Availability"].includes(active) && <RoomOperations key={active} properties={properties || []} availability={active === "Availability"} />}
+      {(active === "Bookings" || (!approved && ["Rooms", "Availability"].includes(active))) && <WorkspaceNotice>
         {approved ? "This workflow is planned for a later development phase." : "Complete provider verification before operational workflows can be enabled."}
       </WorkspaceNotice>}
     </>}

@@ -378,6 +378,17 @@ class AuthTests(unittest.TestCase):
             self.assertEqual(database.call_args.kwargs["params"]["id"], "eq.trusted-id")
             self.assertEqual(database.call_args.kwargs["json"], {"full_name": "Updated", "phone": None})
 
+    def test_driver_bid_history_is_scoped_to_the_signed_in_driver(self):
+        self.resolved_profile("driver")
+        profile = httpx.Response(200, json=[{"id": "trusted-id", "role": "driver"}],
+                                 request=httpx.Request("GET", "https://example.invalid"))
+        with patch("app.api.driver.httpx.get", side_effect=[
+            profile, httpx.Response(200, json=[{"id": 1, "status": "accepted"}]),
+        ]) as database:
+            result = self.client.get("/driver/bids", headers={"Authorization": "Bearer offline-token"})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(database.call_args.kwargs["params"]["driver_id"], "eq.trusted-id")
+
     def test_token_hash_verification_and_recovery(self):
         self.upstream.side_effect = [
             httpx.Response(200, json=SESSION), httpx.Response(204),

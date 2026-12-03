@@ -17,6 +17,7 @@ export default function ProviderWorkspace({ title, pages, propertyEndpoint, coll
   const { user } = useSession();
   const [active, setActive] = useState("Overview");
   const [verification, setVerification] = useState(null);
+  const [vehicles, setVehicles] = useState([]);
   const [rows, setRows] = useState(null);
   const [driverInfo, setDriverInfo] = useState(null);
   const [error, setError] = useState("");
@@ -35,7 +36,7 @@ export default function ProviderWorkspace({ title, pages, propertyEndpoint, coll
 
   const loadRecords = useCallback(async signal => {
     try {
-      if (active === collection && (approved || driver)) {
+      if ((active === collection || active === "Menu Management") && (approved || driver)) {
         const data = await apiFetch(propertyEndpoint, { signal });
         const listings = collectionKey ? data?.[collectionKey] : data;
         if (!Array.isArray(listings)) throw new Error("The service returned an invalid listing response.");
@@ -46,6 +47,17 @@ export default function ProviderWorkspace({ title, pages, propertyEndpoint, coll
           apiFetch("/driver/me", { signal }), apiFetch("/driver/availability", { signal }),
         ]);
         setDriverInfo({ profile, ...availability });
+      }
+      if (driver && approved && active === "Available Requests") {
+        const [requests, fleet] = await Promise.all([
+          apiFetch("/driver/transport-requests/open", { signal }), apiFetch("/driver/vehicles", { signal }),
+        ]);
+        setRows(requests);
+        setVehicles(fleet.filter(vehicle => vehicle.verification_status === "approved"));
+      }
+      if (driver && ["My Bids", "Assigned Trips"].includes(active)) {
+        const bids = await apiFetch("/driver/bids", { signal });
+        setRows(active === "Assigned Trips" ? bids.filter(bid => bid.status === "accepted") : bids);
       }
     } catch (failure) { if (!signal.aborted) setError(failure.message); }
   }, [active, approved, collection, collectionKey, driver, propertyEndpoint]);
@@ -74,6 +86,28 @@ export default function ProviderWorkspace({ title, pages, propertyEndpoint, coll
       is_accepting_requests: !driverInfo.is_accepting_requests,
     }, "Availability updated.");
     if (result) setDriverInfo(value => ({ ...value, ...result }));
+  }
+
+  async function saveOperation(event, request) {
+    event.preventDefault();
+    if (busy) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    let path = propertyEndpoint;
+    let payload = { name: String(fields.get("name")).trim(), address: String(fields.get("address")).trim() };
+    if (request) {
+      path = "/driver/transport-requests/" + request.id + "/bids";
+      payload = { vehicle_id: Number(fields.get("vehicle")), bid_amount: Number(fields.get("price")),
+        currency: request.currency || "LKR", message: String(fields.get("message") || "") };
+    } else if (active === "Menu Management") {
+      const kind = fields.get("kind");
+      path += fields.get("restaurant") + "/" + kind;
+      payload = { name: payload.name, [kind === "buffets" ? "price_per_person" : "price"]: Number(fields.get("price")) };
+    }
+    if (await mutate(path, "POST", payload, request ? "Bid submitted." : "Saved.")) {
+      form.reset();
+      if (active === collection) reloadRecords();
+    }
   }
 
   return <Workspace title={title} nav={["Overview", "Verification", ...pages, "Profile"]} active={active}
@@ -116,6 +150,10 @@ export default function ProviderWorkspace({ title, pages, propertyEndpoint, coll
     </section>}
     {active === collection && <section className="workspace-panel">
       <h2>{collection}</h2>
+      {!driver && approved && <form className="workspace-form" onSubmit={event => saveOperation(event)}>
+        <label>Name<input name="name" required /></label><label>Address<input name="address" required /></label>
+        <button className="workspace-button" disabled={busy}>Add restaurant</button>
+      </form>}
       {error && (approved || driver) && <button type="button" className="workspace-plain"
         onClick={() => { setError(""); reloadRecords(); }}>Retry loading records</button>}
       {!approved && !driver ? <WorkspaceNotice>Complete verification to access this section.</WorkspaceNotice>
@@ -133,7 +171,39 @@ export default function ProviderWorkspace({ title, pages, propertyEndpoint, coll
       <dl className="workspace-details"><dt>Name</dt><dd>{user?.full_name || "—"}</dd><dt>Email</dt><dd>{user?.email || "—"}</dd>
         <dt>Phone</dt><dd>{user?.phone || "—"}</dd><dt>Role</dt><dd>{title}</dd></dl>
     </section>}
-    {pages.includes(active) && active !== collection && <WorkspaceNotice>
+    {!driver && approved && active === "Menu Management" && <section className="workspace-panel">
+      <h2>Add menu item or buffet</h2>
+      {rows?.length ? <form className="workspace-form" onSubmit={event => saveOperation(event)}>
+        <label>Restaurant<select name="restaurant">{rows.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
+        <label>Type<select name="kind"><option value="menu-items">Food item</option><option value="buffets">Buffet</option></select></label>
+        <label>Name<input name="name" required /></label>
+        <label>Price (LKR)<input name="price" type="number" min="0" step="0.01" required /></label>
+        <button className="workspace-button" disabled={busy}>Save menu entry</button>
+      </form> : <WorkspaceNotice>{rows ? "Add a restaurant first." : "Loading restaurants."}</WorkspaceNotice>}
+    </section>}
+    {driver && approved && active === "Available Requests" && <section className="workspace-panel">
+      <h2>Available requests</h2>
+      {!rows && !error && <WorkspaceNotice>Loading requests.</WorkspaceNotice>}
+      {rows?.length === 0 && <WorkspaceNotice>No open requests.</WorkspaceNotice>}
+      {rows?.map(request => <form className="workspace-form" key={request.id} onSubmit={event => saveOperation(event, request)}>
+        <h3>Request #{request.id}</h3><p>{request.route_distance_km} km / {request.estimated_duration_minutes} minutes</p>
+        <label>Approved vehicle<select name="vehicle" required><option value="">Select</option>
+          {vehicles.map(row => <option key={row.id} value={row.id}>{row.make} {row.model}</option>)}
+        </select></label>
+        <label>Bid ({request.currency || "LKR"})<input name="price" type="number" min="0.01" step="0.01" required /></label>
+        <label>Message<input name="message" maxLength="500" /></label>
+        <button className="workspace-button" disabled={busy || !vehicles.length}>Submit bid</button>
+      </form>)}
+    </section>}
+    {driver && ["My Bids", "Assigned Trips"].includes(active) && <section className="workspace-panel">
+      <h2>{active}</h2>
+      {rows ? <WorkspaceTable rows={rows} columns={[
+        { label: "Request", value: row => row.transport_request_id },
+        { label: "Bid", value: row => row.currency + " " + row.bid_amount },
+        { label: "Status", value: row => <StatusPill status={row.status} /> },
+      ]} /> : !error && <WorkspaceNotice>Loading bids.</WorkspaceNotice>}
+    </section>}
+    {pages.includes(active) && active !== collection && !(approved && ["Menu Management", "Available Requests"].includes(active)) && !(driver && ["My Bids", "Assigned Trips"].includes(active)) && <WorkspaceNotice>
       {approved ? "This workflow is planned for a later development phase." : "Complete provider verification before operational workflows can be enabled."}
     </WorkspaceNotice>}
   </Workspace>;

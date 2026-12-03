@@ -89,3 +89,17 @@ def update_driver_availability(
         raise HTTPException(status_code=response.status_code, detail="Could not update availability")
 
     return {"status": "success", "is_accepting_requests": payload.is_accepting_requests}
+
+
+@router.get("/bids")
+def get_my_bids(user: CurrentUser = Depends(require_roles("driver")),
+                token: str = Depends(get_access_token)):
+    response = httpx.get(
+        f"{settings.supabase_url}/rest/v1/driver_bids", headers=user_headers(token),
+        params={"driver_id": f"eq.{user.id}", "order": "id.desc",
+                "select": "id,transport_request_id,vehicle_id,bid_amount,currency,status"},
+        timeout=10.0,
+    )
+    if response.is_error:
+        raise HTTPException(502, "Unable to load your bids")
+    return response.json()
