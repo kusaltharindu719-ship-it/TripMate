@@ -71,6 +71,7 @@ export default function TravelerNotifications() {
               {markingAll ? "Marking..." : "Mark all as read"}
             </button>
           )}
+          <Link className="btn btn-light btn-sm" to="/traveler/profile">Notification settings</Link>
           <button className="btn btn-light btn-sm" onClick={() => navigate("/traveler")}>
             ← Dashboard
           </button>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import TravelerShell from "../components/TravelerShell";
 import { apiFetch } from "../services/api";
@@ -8,6 +8,7 @@ export default function CreateTrip() {
   const navigate = useNavigate();
   const [query] = useSearchParams();
   const [draft] = useState(() => readPlanner(query));
+  const pending = useRef(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [form, setForm] = useState({
@@ -26,10 +27,22 @@ export default function CreateTrip() {
 
   async function submit(e) {
     e.preventDefault();
+    if (pending.current) return;
     setError("");
     if (form.end_date < form.start_date) {
       return setError("End date cannot be before start date.");
     }
+    if (!form.trip_name.trim() || !form.start_location.trim()) {
+      return setError("Enter a trip name and starting location.");
+    }
+    const adults = Number(form.adult_count);
+    const children = Number(form.child_count);
+    const budget = form.budget === "" ? null : Number(form.budget);
+    if (!Number.isInteger(adults) || adults < 1 || !Number.isInteger(children) || children < 0 ||
+      (budget !== null && (!Number.isFinite(budget) || budget < 0))) {
+      return setError("Enter a valid party size and a non-negative budget.");
+    }
+    pending.current = true;
     setSaving(true);
     try {
       const data = await apiFetch("/traveler/trips", {
@@ -38,9 +51,9 @@ export default function CreateTrip() {
           ...form,
           start_lat: null,
           start_lng: null,
-          adult_count: Number(form.adult_count),
-          child_count: Number(form.child_count),
-          budget: form.budget === "" ? null : Number(form.budget),
+          adult_count: adults,
+          child_count: children,
+          budget,
           special_requirements: form.special_requirements || null,
         }),
       });
@@ -49,6 +62,7 @@ export default function CreateTrip() {
     } catch (e) {
       setError(e.message);
     } finally {
+      pending.current = false;
       setSaving(false);
     }
   }
@@ -142,6 +156,7 @@ export default function CreateTrip() {
             <input
               type="number"
               min="0"
+              step="0.01"
               value={form.budget}
               onChange={(e) => set("budget", e.target.value)}
               placeholder="30000"

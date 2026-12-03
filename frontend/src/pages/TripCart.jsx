@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import usePageLoad from "../components/usePageLoad";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import TravelerShell, { EmptyState, Loader } from "../components/TravelerShell";
@@ -10,6 +10,10 @@ export default function TripCart() {
   const [cart, setCart] = useState(null);
   const [loading, setLoading] = useState(true);
   const [removingId, setRemovingId] = useState(null);
+  const roomPending = useRef(false);
+  const [editingRoom, setEditingRoom] = useState(null);
+  const [savingRoom, setSavingRoom] = useState(false);
+  const checkoutPending = useRef(false);
   const [checkingOut, setCheckingOut] = useState(false);
   const [msg, setMsg] = useState({ type: "", text: "" });
 
@@ -45,7 +49,38 @@ export default function TripCart() {
     }
   }
 
+  async function updateRoom(event, item) {
+    event.preventDefault();
+    if (roomPending.current) return;
+    const values = new FormData(event.currentTarget);
+    const checkIn = values.get("checkIn");
+    const checkOut = values.get("checkOut");
+    const quantity = Number(values.get("quantity"));
+    if (!checkIn || !checkOut || checkIn < trip.start_date || checkOut > trip.end_date || checkIn >= checkOut || !Number.isInteger(quantity) || quantity < 1) {
+      setMsg({ type: "error", text: "Enter valid room dates within the trip and a positive quantity." });
+      return;
+    }
+    roomPending.current = true;
+    setSavingRoom(true);
+    try {
+      await apiFetch(`/traveler/trips/${tripId}/cart/${item.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ check_in_date: checkIn, check_out_date: checkOut, rooms_requested: quantity }),
+      });
+      setEditingRoom(null);
+      setMsg({ type: "success", text: "Room selection updated." });
+      await reloadCart();
+    } catch (error) {
+      setMsg({ type: "error", text: error.message });
+    } finally {
+      roomPending.current = false;
+      setSavingRoom(false);
+    }
+  }
+
   async function handleCheckout() {
+    if (!canCheckout || checkoutPending.current || !window.confirm("Confirm this booking? Payment status will appear in Bookings.")) return;
+    checkoutPending.current = true;
     setCheckingOut(true);
     setMsg({ type: "", text: "" });
     try {
@@ -61,6 +96,7 @@ export default function TripCart() {
       }, 1500);
     } catch (e) {
       setMsg({ type: "error", text: e.message });
+      checkoutPending.current = false;
       setCheckingOut(false);
     }
   }
@@ -68,12 +104,16 @@ export default function TripCart() {
   const items = cart?.items || [];
   const trip = cart?.trip;
 
-  const totalAmount = items.reduce((acc, item) => {
-    const price = Number(item.total_price || item.unit_price || 0);
-    return acc + price;
-  }, 0);
-
-  const currency = items[0]?.currency || trip?.currency || "LKR";
+  const transport = cart?.transport || [];
+  const currency = trip?.currency || "LKR";
+  const prices = [
+    ...items.map(item => [item.total_price, item.currency]),
+    ...transport.map(bid => [bid.bid_amount, bid.currency]),
+  ];
+  const currencyMismatch = prices.some(([, code]) => code && code !== currency);
+  const hasEstimate = !currencyMismatch && prices.every(([price]) => price != null && Number.isFinite(Number(price)));
+  const totalAmount = prices.reduce((sum, [price]) => sum + Number(price ?? 0), 0);
+  const canCheckout = prices.length > 0 && !currencyMismatch;
 
   return (
     <TravelerShell
@@ -92,7 +132,7 @@ export default function TripCart() {
 
       {loading ? (
         <Loader text="Loading your trip cart..." />
-      ) : items.length === 0 ? (
+      ) : !cart ? null : prices.length === 0 ? (
         <EmptyState
           icon="▣"
           title="Your trip cart is empty"
@@ -114,11 +154,15 @@ export default function TripCart() {
             <div className="card-heading">
               <div>
                 <div className="eyebrow">SELECTED SERVICES</div>
-                <h2>{items.length} {items.length === 1 ? "Item" : "Items"} in Cart</h2>
+                <h2>{prices.length} {prices.length === 1 ? "service" : "services"} in cart</h2>
               </div>
             </div>
 
             <div className="trip-list">
+              {transport.map(bid => <article className="trip-row static" key={bid.request_id}>
+                <strong>Accepted transport - Request #{bid.request_id}</strong>
+                <span>{bid.currency} {Number(bid.bid_amount).toLocaleString()}</span>
+              </article>)}
               {items.map((item) => (
                 <div className="trip-row static" key={item.id}>
                   <div className="trip-date-box">
@@ -145,16 +189,24 @@ export default function TripCart() {
                       <strong style={{ display: "block", fontSize: "14px" }}>
                         {item.currency || currency} {Number(item.total_price || item.unit_price || 0).toLocaleString()}
                       </strong>
+                      {item.item_type === "room" && <button type="button" className="text-button" disabled={savingRoom || checkingOut}
+                        onClick={() => setEditingRoom(editingRoom === item.id ? null : item.id)}>Edit room</button>}
                       <button
                         className="text-button"
                         style={{ color: "var(--red)", fontSize: "12px", marginTop: "4px" }}
-                        disabled={removingId === item.id}
+                        disabled={removingId === item.id || savingRoom || checkingOut}
                         onClick={() => removeItem(item.id)}
                       >
                         {removingId === item.id ? "Removing..." : "Remove"}
                       </button>
                     </div>
                   </div>
+                  {editingRoom === item.id && <form className="tw-controls" onSubmit={event => updateRoom(event, item)}>
+                    <label>Check-in<input type="date" name="checkIn" defaultValue={item.check_in_date} min={trip.start_date} max={trip.end_date} required/></label>
+                    <label>Check-out<input type="date" name="checkOut" defaultValue={item.check_out_date} min={trip.start_date} max={trip.end_date} required/></label>
+                    <label>Rooms<input type="number" name="quantity" min="1" defaultValue={item.quantity} required/></label>
+                    <button className="btn btn-light" disabled={savingRoom}>Save room</button>
+                  </form>}
                 </div>
               ))}
             </div>
@@ -181,15 +233,17 @@ export default function TripCart() {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
                 <span style={{ fontWeight: 700 }}>Estimated Total</span>
                 <strong style={{ fontSize: "22px", color: "var(--deep)" }}>
-                  {currency} {totalAmount.toLocaleString()}
+                  {hasEstimate ? `${currency} ${totalAmount.toLocaleString()}` : "Unavailable"}
                 </strong>
               </div>
             </div>
 
+            {trip?.budget != null && <p>Trip budget: {currency} {Number(trip.budget).toLocaleString()}</p>}
+            {currencyMismatch && <p role="alert">One or more services use a different currency from the trip.</p>}
             <button
               className="btn btn-primary btn-full btn-lg"
               onClick={handleCheckout}
-              disabled={checkingOut || items.length === 0}
+              disabled={checkingOut || savingRoom || removingId !== null || !canCheckout}
             >
               {checkingOut ? "Processing..." : "Confirm & Checkout →"}
             </button>

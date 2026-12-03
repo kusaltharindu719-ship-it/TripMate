@@ -1,17 +1,30 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import usePageLoad from "../components/usePageLoad";
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import TravelerShell from "../components/TravelerShell";
 import { Badge, EmptyState, ErrorState, Loader } from "../components/Ui";
 import { apiFetch, getCurrentUser } from "../services/api";
 
+const featuredStatuses = new Set(["planning", "driver_selected", "booked", "confirmed", "in_progress"]);
+
+function featuredTrip(trips) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Colombo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  return trips
+    .filter(trip => featuredStatuses.has(trip.status) && trip.start_date && trip.end_date >= today)
+    .sort((a, b) => Number(a.start_date > today) - Number(b.start_date > today)
+      || a.start_date.localeCompare(b.start_date)
+      || String(a.id).localeCompare(String(b.id)))[0];
+}
+
 export default function TravelerDashboard() {
   const navigate = useNavigate();
+  const { hash } = useLocation();
   const [user, setUser] = useState(null);
   const [trips, setTrips] = useState([]);
   const [places, setPlaces] = useState([]);
-  const [bookings, setBookings] = useState([]);
-  const [updates, setUpdates] = useState({ unread_count: 0 });
+  const [bookingCount, setBookingCount] = useState(null);
+  const [unreadCount, setUnreadCount] = useState(null);
+  const [statErrors, setStatErrors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -25,8 +38,8 @@ export default function TravelerDashboard() {
           getCurrentUser({ signal }),
           apiFetch("/traveler/trips", { signal }),
           apiFetch("/traveler/destinations", { signal }),
-          apiFetch("/traveler/bookings", { signal }).catch(() => ({ bookings: [] })),
-          apiFetch("/traveler/notifications", { signal }).catch(() => ({ unread_count: 0 })),
+          apiFetch("/traveler/bookings", { signal }).catch(error => ({ error: error.message })),
+          apiFetch("/traveler/notifications", { signal }).catch(error => ({ error: error.message })),
         ]);
 
       if (signal.aborted) return;
@@ -37,8 +50,14 @@ export default function TravelerDashboard() {
       setUser(me.user);
       setTrips(Array.isArray(tripData) ? tripData : []);
       setPlaces(Array.isArray(placeData) ? placeData : []);
-      setBookings(bookingData?.bookings || []);
-      setUpdates(updateData || { unread_count: 0 });
+      const bookings = Array.isArray(bookingData?.bookings) ? bookingData.bookings.length : null;
+      const unread = Number.isInteger(updateData?.unread_count) ? updateData.unread_count : null;
+      setBookingCount(bookings);
+      setUnreadCount(unread);
+      setStatErrors([
+        bookings === null && `Bookings: ${bookingData?.error || "Count unavailable."}`,
+        unread === null && `Updates: ${updateData?.error || "Unread count unavailable."}`,
+      ].filter(Boolean));
     } catch (err) {
       if (signal.aborted) return;
       setError(err.message);
@@ -50,7 +69,12 @@ export default function TravelerDashboard() {
 
   const reloadDashboard = usePageLoad(loadData);
 
-  const currentTrip = useMemo(() => trips[0], [trips]);
+  const currentTrip = featuredTrip(trips);
+  useEffect(() => {
+    if (!loading && !error && ["#my-trips", "#explore"].includes(hash)) {
+      document.getElementById(hash.slice(1))?.scrollIntoView();
+    }
+  }, [hash, loading, error]);
 
   return (
     <TravelerShell
@@ -59,7 +83,7 @@ export default function TravelerDashboard() {
       subtitle="Continue your trips or start planning something new."
       actions={
         <button className="btn btn-primary" onClick={() => navigate("/traveler/create-trip")}>
-          + New Trip
+          Plan a New Journey
         </button>
       }
     >
@@ -68,6 +92,7 @@ export default function TravelerDashboard() {
 
       {!loading && !error && (
         <>
+          {!!statErrors.length && <ErrorState message={statErrors.join(" ")} onRetry={reloadDashboard} />}
           <section className="stats-grid">
             <article className="stat-card stat-primary">
               <span className="stat-icon">✈</span>
@@ -75,11 +100,11 @@ export default function TravelerDashboard() {
             </article>
             <article className="stat-card">
               <span className="stat-icon">▣</span>
-              <div><small>Bookings</small><strong>{bookings.length}</strong><p>Trip bookings</p></div>
+              <div><small>Bookings</small><strong>{bookingCount ?? "Unavailable"}</strong><p>Trip bookings</p></div>
             </article>
             <article className="stat-card">
               <span className="stat-icon">◉</span>
-              <div><small>Updates</small><strong>{updates.unread_count || 0}</strong><p>Unread messages</p></div>
+              <div><small>Updates</small><strong>{unreadCount ?? "Unavailable"}</strong><p>Unread messages</p></div>
             </article>
             <article className="stat-card">
               <span className="stat-icon">⌖</span>
@@ -87,10 +112,24 @@ export default function TravelerDashboard() {
             </article>
           </section>
 
+          {!currentTrip && (
+            <section className="trip-banner">
+              <div className="trip-banner-photo"><img src="/images/dest-sigiriya.webp" alt=""/></div>
+              <div className="trip-banner-info">
+                <h2>Make Sri Lanka your next journey.</h2>
+                <p>Choose a starting point, then build your route one stop at a time.</p>
+                <div className="spotlight-actions">
+                  <Link className="btn btn-white" to="/traveler/create-trip">Create a trip</Link>
+                  <Link className="btn btn-transparent" to="/traveler#explore">Explore destinations</Link>
+                </div>
+              </div>
+            </section>
+          )}
+
           {currentTrip && (
             <section className="trip-banner">
               <div className="trip-banner-photo">
-                <img src="/images/ella.jpg" alt="Trip" />
+                <img src="/images/dest-ella.webp" alt="" />
               </div>
               <div className="trip-banner-info">
                 <div className="eyebrow light">CONTINUE YOUR TRIP</div>
@@ -109,7 +148,7 @@ export default function TravelerDashboard() {
             </section>
           )}
 
-          <section className="content-card">
+          <section className="content-card" id="my-trips">
             <div className="card-heading">
               <div><div className="eyebrow">MY TRIPS</div><h2>Recent trips</h2></div>
               <button className="text-button" onClick={() => navigate("/traveler/create-trip")}>Create New +</button>
@@ -141,19 +180,19 @@ export default function TravelerDashboard() {
             )}
           </section>
 
-          <section className="dashboard-gallery">
-            <article className="gallery-card big">
-              <img src="/images/sigiriya.jpg" alt="Sigiriya" />
-              <div><span>Explore</span><h3>Find your next stop</h3><p>Add Sri Lanka's best places to your plan.</p></div>
-            </article>
-            <article className="gallery-card">
-              <img src="/images/mirissa.jpg" alt="Beach" />
-              <div><span>Relax</span><h3>Beach trips</h3></div>
-            </article>
-            <article className="gallery-card">
-              <img src="/images/ella.jpg" alt="Ella" />
-              <div><span>Adventure</span><h3>Hill country</h3></div>
-            </article>
+          <section className="content-card" id="explore">
+            <h2>Explore Sri Lanka</h2>
+            {places.length === 0 ? <p>No destinations are currently listed.</p> :
+              <div className="service-grid">
+                {places.map(place => <article className="service-card" key={place.id}>
+                  {place.image_url && <div className="service-image"><img className="tw-gallery-image" src={place.image_url} alt="" loading="lazy"/></div>}
+                  <div className="service-body"><h3>{place.name}</h3><p>{[place.district, place.province].filter(Boolean).join(", ")}</p>
+                    <Link className="btn btn-light" to={currentTrip ? `/traveler/trips/${currentTrip.id}/destinations` : `/traveler/create-trip?${new URLSearchParams({ destination: place.name })}`}>
+                      {currentTrip ? "Open route planner" : "Plan a trip"}
+                    </Link>
+                  </div>
+                </article>)}
+              </div>}
           </section>
         </>
       )}

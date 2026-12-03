@@ -1,0 +1,84 @@
+/* Traveler-only workspace surfaces and navigation. */
+.traveler-workspace {
+  --tw-navy: #0b2039;
+  --tw-gold: #ffac59;
+  --tw-coral: #ff5947;
+  --tw-ivory: #fff8ed;
+  --deep: var(--tw-navy);
+  --muted: #536071;
+  --line: #e5ded4;
+  color: var(--tw-navy);
+  background: #f7f4ef;
+  min-height: 100dvh;
+}
+.traveler-workspace .tw-header {
+  display: flex; align-items: center; gap: 1rem;
+  min-height: 70px; padding: .7rem clamp(1rem, 4vw, 3rem);
+  background: #fff; border-bottom: 1px solid var(--line);
+}
+.traveler-workspace .tw-brand, .traveler-workspace .tw-account {
+  display: inline-flex; align-items: center; gap: .65rem; color: inherit; font-weight: 700;
+}
+.traveler-workspace .tw-brand { font-size: 1.25rem; }
+.traveler-workspace .tw-brand img { width: 38px; height: 38px; }
+.traveler-workspace .tw-account { margin-left: auto; overflow-wrap: anywhere; }
+.traveler-workspace .app-grid {
+  display: grid; grid-template-columns: minmax(175px, 228px) minmax(0, 1fr);
+  align-items: start; gap: clamp(1rem, 3vw, 2rem); max-width: 1540px;
+  margin-inline: auto; padding: clamp(1rem, 3vw, 2rem);
+}
+.traveler-workspace .sidebar {
+  display: block; position: sticky; top: 1rem; background: #fff;
+  border: 1px solid var(--line); border-radius: 20px; padding: .85rem;
+}
+.traveler-workspace .sidebar-link { color: var(--tw-navy); min-height: 42px; }
+.traveler-workspace .sidebar-link.active, .traveler-workspace .sidebar-link:hover {
+  background: var(--tw-ivory); color: #813a15;
+}
+.traveler-workspace .tw-trip-nav { border-top: 1px solid var(--line); padding-top: .8rem; margin-top: .8rem; }
+.traveler-workspace .workspace { min-width: 0; padding: 0; }
+.traveler-workspace .tw-breadcrumb { display: inline-block; color: #874019; margin-bottom: .5rem; font-weight: 600; }
+.traveler-workspace .page-heading h1 { color: var(--tw-navy); font-size: clamp(1.85rem, 4vw, 3rem); letter-spacing: -.04em; }
+.traveler-workspace :is(.content-card, .form-card, .stat-card, .service-card, .empty-state) {
+  border: 1px solid var(--line); border-radius: 20px; background-color: #fff;
+}
+.traveler-workspace .stat-card { color: var(--tw-navy); min-width: 0; }
+.traveler-workspace .stat-icon { color: #813a15; background: var(--tw-ivory); }
+.traveler-workspace .btn-primary {
+  background: linear-gradient(120deg, var(--tw-gold), #ff8a60);
+  color: var(--tw-navy); border: 1px solid transparent; font-weight: 700;
+}
+.traveler-workspace .btn-primary:hover:not(:disabled) { background: var(--tw-gold); }
+.traveler-workspace :is(button, a, input, select, textarea):focus-visible { outline: 2px solid #a24521; outline-offset: 3px; }
+.traveler-workspace .trip-banner { border-radius: 24px; isolation: isolate; min-height: 265px; }
+.traveler-workspace .trip-banner-photo img { width: 100%; height: 100%; object-fit: cover; }
+.traveler-workspace .tw-gallery-image { width: 100%; height: 100%; object-fit: cover; }
+.traveler-workspace .tw-controls { display: flex; gap: .75rem; flex-wrap: wrap; align-items: end; }
+.traveler-workspace .tw-controls label { flex: 1 1 145px; }
+.traveler-workspace .tw-controls input, .traveler-workspace .tw-controls select { display: block; width: 100%; }
+.traveler-workspace .tw-menu { min-width: 60px; }
+.traveler-workspace[data-collapsed="true"] .app-grid { grid-template-columns: minmax(0, 1fr); }
+.traveler-workspace[data-collapsed="true"] .sidebar { display: none; }
+@media (max-width: 800px) {
+  .traveler-workspace .app-grid { grid-template-columns: minmax(0, 1fr); }
+  .traveler-workspace .sidebar { position: static; }
+  .traveler-workspace .sidebar-nav { display: flex; flex-wrap: wrap; }
+  .traveler-workspace .sidebar-link { flex: 1 1 130px; }
+  .traveler-workspace .two-panel-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .traveler-workspace .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .traveler-workspace .tw-account { font-size: .8rem; }
+}
+
+.traveler-workspace .sidebar { min-height: 0; height: auto; }
+.traveler-workspace .tw-room-image { display: block; max-width: min(100%, 190px); border-radius: 12px; margin-bottom: .6rem; }
+.traveler-workspace .tw-dialog { padding: 0; border: 0; border-radius: 20px; width: min(450px, calc(100% - 2rem)); max-height: 90dvh; }
+.traveler-workspace .tw-dialog::backdrop { background: rgb(11 32 57 / 55%); }
+@media (max-width: 620px) {
+  .traveler-workspace .page-heading { align-items: flex-start; flex-direction: column; gap: .7rem; }
+  .traveler-workspace .page-actions { max-width: 100%; flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .traveler-workspace .trip-cover > img { transition: none; transform: none; }
+}

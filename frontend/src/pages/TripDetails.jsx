@@ -30,14 +30,14 @@ export default function TripDetails() {
     try {
       const [tripData, stopData, cartData] = await Promise.all([
         apiFetch(`/traveler/trips/${tripId}`, { signal }),
-        apiFetch(`/traveler/trips/${tripId}/destinations`, { signal }).catch(() => []),
-        apiFetch(`/traveler/trips/${tripId}/cart`, { signal }).catch(() => ({ item_count: 0 })),
+        apiFetch(`/traveler/trips/${tripId}/destinations`, { signal }),
+        apiFetch(`/traveler/trips/${tripId}/cart`, { signal }).catch(() => null),
       ]);
 
       if (signal.aborted) return;
       setTrip(tripData);
       setStops(Array.isArray(stopData) ? stopData : []);
-      setCart(cartData || { item_count: 0 });
+      setCart(cartData);
     } catch (err) {
       if (signal.aborted) return;
       setError(err.message);
@@ -61,7 +61,7 @@ export default function TripDetails() {
       {!loading && trip && !error && (
         <>
           <section className="trip-cover">
-            <img src="/images/ella.jpg" alt="Trip cover" />
+            <img src={stops.find(stop => stop.destinations?.image_url)?.destinations.image_url || "/images/dest-ella.webp"} alt="" />
             <div className="trip-cover-shade" />
             <div className="trip-cover-info">
               <div className="trip-cover-top"><Badge>{trip.status || "planning"}</Badge><span>Trip #{trip.id}</span></div>
@@ -72,9 +72,9 @@ export default function TripDetails() {
             <div className="trip-cover-stats">
               <div><small>Travel Dates</small><strong>{trip.start_date}<br />{trip.end_date}</strong></div>
               <div><small>Travelers</small><strong>{trip.adult_count || 0} Adults<br />{trip.child_count || 0} Children</strong></div>
-              <div><small>Budget</small><strong>{trip.currency || "LKR"}<br />{Number(trip.budget || 0).toLocaleString()}</strong></div>
+              <div><small>Budget</small><strong>{trip.currency || "LKR"}<br />{trip.budget == null ? "Not set" : Number(trip.budget).toLocaleString()}</strong></div>
               <div><small>Stops</small><strong>{stops.length}<br />Destinations</strong></div>
-              <div><small>Cart</small><strong>{cart.item_count || 0}<br />Items</strong></div>
+              <div><small>Cart</small><strong>{cart ? cart.item_count + (cart.transport?.length ?? 0) : "Unavailable"}<br />Items</strong></div>
             </div>
           </section>
 
@@ -102,9 +102,9 @@ export default function TripDetails() {
               </div>
 
               <div className="route-timeline">
-                {stops.map((item, index) => (
+                {stops.map(item => (
                   <div className="timeline-item" key={item.id}>
-                    <span>{index + 1}</span>
+                    <span>{item.visit_order}</span>
                     <div>
                       <h3>{item.destinations?.name || "Destination"}</h3>
                       <p>{[item.destinations?.district, item.destinations?.province].filter(Boolean).join(", ")}</p>

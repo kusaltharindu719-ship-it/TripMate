@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import usePageLoad from "../components/usePageLoad";
 import { Link, useNavigate } from "react-router-dom";
 import TravelerShell, { Badge, EmptyState, Loader } from "../components/TravelerShell";
@@ -7,13 +7,18 @@ import { apiFetch } from "../services/api";
 export default function TravelerBookings() {
   const navigate = useNavigate();
   const [bookings, setBookings] = useState([]);
+  const [filter, setFilter] = useState("all");
   const [selectedBooking, setSelectedBooking] = useState(null);
+  const detailRequest = useRef(0);
+  const cancellingRequest = useRef(false);
+  const cancellationDialog = useRef(null);
+  const [history, setHistory] = useState(null);
+  const [historyError, setHistoryError] = useState("");
   const [bookingItems, setBookingItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
-  const [showCancelModal, setShowCancelModal] = useState(false);
   const [msg, setMsg] = useState({ type: "", text: "" });
 
   const loadBookings = useCallback(async (signal) => {
@@ -33,22 +38,32 @@ export default function TravelerBookings() {
   const reloadBookings = usePageLoad(loadBookings);
 
   async function viewDetails(booking) {
+    const request = ++detailRequest.current;
     setSelectedBooking(booking);
     setLoadingDetails(true);
     setBookingItems([]);
-    try {
-      const data = await apiFetch(`/traveler/bookings/${booking.id}`);
-      setBookingItems(Array.isArray(data?.items) ? data.items : []);
-    } catch (e) {
-      setMsg({ type: "error", text: e.message });
-    } finally {
-      setLoadingDetails(false);
+    setHistory(null);
+    setHistoryError("");
+    const [detail, cancellations] = await Promise.allSettled([
+      apiFetch(`/traveler/bookings/${booking.id}`),
+      apiFetch(`/traveler/bookings/${booking.id}/cancellations`),
+    ]);
+    if (request !== detailRequest.current) return;
+    if (detail.status === "fulfilled") {
+      setSelectedBooking(detail.value.booking ?? booking);
+      setBookingItems(detail.value.items ?? []);
+    } else {
+      setMsg({ type: "error", text: detail.reason.message });
     }
+    if (cancellations.status === "fulfilled") setHistory(cancellations.value.cancellations ?? []);
+    else setHistoryError(cancellations.reason.message);
+    setLoadingDetails(false);
   }
 
   async function handleCancelSubmit(e) {
     e.preventDefault();
-    if (!selectedBooking) return;
+    if (!selectedBooking || cancellingRequest.current) return;
+    cancellingRequest.current = true;
     setCancelling(true);
     try {
       await apiFetch(`/traveler/bookings/${selectedBooking.id}/cancellations`, {
@@ -56,16 +71,26 @@ export default function TravelerBookings() {
         body: JSON.stringify({ reason: cancelReason || "Traveler requested cancellation" }),
       });
       setMsg({ type: "success", text: "Cancellation request submitted." });
-      setShowCancelModal(false);
+      cancellationDialog.current?.close();
       setCancelReason("");
       await reloadBookings();
       await viewDetails(selectedBooking);
     } catch (e) {
       setMsg({ type: "error", text: e.message });
     } finally {
+      cancellingRequest.current = false;
       setCancelling(false);
     }
   }
+
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Colombo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const closed = new Set(["completed", "cancelled", "failed", "expired"]);
+  const visible = bookings.filter(booking => {
+    if (filter === "all") return true;
+    const end = booking.trips?.end_date;
+    if (filter === "previous") return closed.has(booking.status) || Boolean(end && end < today);
+    return !closed.has(booking.status) && Boolean(end && end >= today);
+  });
 
   return (
     <TravelerShell
@@ -103,13 +128,19 @@ export default function TravelerBookings() {
               </div>
             </div>
 
+            <label className="tw-controls">Show bookings
+              <select value={filter} onChange={event => setFilter(event.target.value)}>
+                <option value="all">All bookings</option>
+                <option value="upcoming">Current and upcoming</option>
+                <option value="previous">Previous and closed</option>
+              </select>
+            </label>
             <div className="trip-list">
-              {bookings.map((b) => (
+              {visible.length === 0 && <p>No bookings in this view.</p>}
+              {visible.map((b) => (
                 <div
                   className={`trip-row ${selectedBooking?.id === b.id ? "active-row" : ""}`}
                   key={b.id}
-                  onClick={() => viewDetails(b)}
-                  style={{ cursor: "pointer" }}
                 >
                   <div className="trip-date-box">
                     <small>REF</small>
@@ -117,9 +148,12 @@ export default function TravelerBookings() {
                   </div>
                   <div className="trip-main">
                     <div>
-                      <h3>{b.booking_reference || `Booking #${b.id}`}</h3>
+                      <h3><button className="text-button" type="button" onClick={() => viewDetails(b)}
+                        aria-pressed={selectedBooking?.id === b.id}>
+                        {b.booking_reference || `Booking #${b.id}`}
+                      </button></h3>
                       <p>
-                        Trip #{b.trip_id} · {new Date(b.created_at).toLocaleDateString()}
+                        Trip #{b.trip_id} {b.trips?.start_date ? ` / ${b.trips.start_date} to ${b.trips.end_date}` : ""}
                       </p>
                     </div>
                     <div style={{ textAlign: "right" }}>
@@ -203,11 +237,21 @@ export default function TravelerBookings() {
                   )}
                 </div>
 
+                <section aria-label="Cancellation history">
+                  <h3>Cancellation history</h3>
+                  {historyError && <p role="alert">{historyError}</p>}
+                  {history?.length === 0 && <p>No requests submitted.</p>}
+                  {history?.map(request => <article key={request.id}>
+                    <strong>{request.status}</strong><p>{request.reason}</p>
+                    {request.review_notes && <p>{request.review_notes}</p>}
+                    <small>{request.requested_at && new Date(request.requested_at).toLocaleDateString()}</small>
+                  </article>)}
+                </section>
                 {selectedBooking.status === "confirmed" && (
                   <button
                     className="btn btn-light btn-full"
                     style={{ color: "var(--red)", borderColor: "#f3d1d1" }}
-                    onClick={() => setShowCancelModal(true)}
+                    onClick={() => cancellationDialog.current?.showModal()}
                   >
                     Request Cancellation
                   </button>
@@ -223,21 +267,11 @@ export default function TravelerBookings() {
         </div>
       )}
 
-      {showCancelModal && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0,0,0,0.5)",
-            display: "grid",
-            placeItems: "center",
-            zIndex: 100,
-            padding: "20px",
-          }}
-        >
+      <dialog className="tw-dialog" ref={cancellationDialog} aria-labelledby="traveler-cancel-heading"
+        onCancel={event => { if (cancelling) event.preventDefault(); }}>
           <div className="auth-card-pro" style={{ width: "min(100%, 450px)" }}>
             <div className="eyebrow">CANCELLATION REQUEST</div>
-            <h2>Cancel Booking #{selectedBooking?.id}</h2>
+            <h2 id="traveler-cancel-heading">Cancel Booking #{selectedBooking?.id}</h2>
             <p>Please share the reason for cancellation. Cancellations are subject to provider policy.</p>
 
             <form className="form-stack" onSubmit={handleCancelSubmit}>
@@ -256,7 +290,7 @@ export default function TravelerBookings() {
                 <button
                   type="button"
                   className="btn btn-light"
-                  onClick={() => setShowCancelModal(false)}
+                  onClick={() => cancellationDialog.current?.close()}
                   disabled={cancelling}
                 >
                   Keep Booking
@@ -267,13 +301,12 @@ export default function TravelerBookings() {
                   style={{ background: "var(--red)" }}
                   disabled={cancelling}
                 >
-                  {cancelling ? "Submitting..." : "Confirm Cancellation"}
+                  {cancelling ? "Submitting..." : "Submit request"}
                 </button>
               </div>
             </form>
           </div>
-        </div>
-      )}
+      </dialog>
     </TravelerShell>
   );
 }

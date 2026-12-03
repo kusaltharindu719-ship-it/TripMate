@@ -93,6 +93,37 @@ def user_headers(token: str) -> dict:
 # 1. GET ACTIVE DESTINATIONS
 # =========================================================
 
+class TravelerProfileUpdate(BaseModel, extra="forbid"):
+    full_name: str = Field(min_length=1, max_length=120)
+    phone: str | None = Field(default=None, pattern=r"^\+?[0-9 ()-]{7,25}$")
+
+
+@router.patch("/profile")
+def update_traveler_profile(
+    data: TravelerProfileUpdate,
+    token: str = Depends(get_access_token),
+    user: CurrentUser = Depends(require_roles("traveler")),
+):
+    name = data.full_name.strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="Enter your name")
+    payload = data.model_dump(exclude_unset=True)
+    payload["full_name"] = name
+    response = httpx.patch(
+        f"{settings.supabase_url}/rest/v1/profiles",
+        headers={**user_headers(token), "Prefer": "return=representation"},
+        params={"id": f"eq.{user.id}", "select": "id,full_name,phone"},
+        json=payload,
+        timeout=10.0,
+    )
+    if response.is_error:
+        raise HTTPException(status_code=502, detail="Unable to update your profile")
+    rows = response.json()
+    if not rows:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    return {"user": {**rows[0], "email": user.email, "role": user.role}}
+
+
 @router.get("/destinations")
 def get_destinations(
     token: str = Depends(get_access_token),
@@ -435,21 +466,13 @@ def update_trip_preferences(
             detail="Unable to check trip preferences",
         )
 
-    payload = {
-        "trip_id": trip_id,
-        "interests": data.interests,
-        "food_preferences": data.food_preferences,
-        "dietary_preferences": data.dietary_preferences,
-        "accommodation_preferences":
-            data.accommodation_preferences,
-        "transport_preferences":
-            data.transport_preferences,
-        "notes": (
-            data.notes.strip()
-            if data.notes
-            else None
-        ),
-    }
+    # Leave omitted fields untouched on update and let database defaults apply on insert.
+    payload = data.model_dump(exclude_unset=True)
+    if "notes" in payload:
+        payload["notes"] = (payload["notes"] or "").strip() or None
+    if not payload:
+        raise HTTPException(status_code=400, detail="No preference changes were provided")
+    payload["trip_id"] = trip_id
 
     existing = existing_response.json()
 
@@ -860,6 +883,18 @@ def get_accommodation_details(
         if image_response.status_code < 400
         else []
     )
+
+    meals = httpx.get(
+        f"{settings.supabase_url}/rest/v1/accommodation_meal_plans",
+        headers=user_headers(token),
+        params={
+            "accommodation_id": f"eq.{accommodation_id}",
+            "is_available": "eq.true",
+            "select": "id,price_per_adult,price_per_child,currency,meal_plans(name)",
+        },
+        timeout=10.0,
+    )
+    accommodation["meal_plans"] = None if meals.is_error else meals.json()
 
     return accommodation
 
@@ -1728,7 +1763,8 @@ def get_trip_cart(
         headers=user_headers(token),
         params={
             "id": f"eq.{trip_id}",
-            "select": "id,trip_name,start_date,end_date,status",
+            "traveler_id": f"eq.{user.id}",
+            "select": "id,trip_name,start_date,end_date,status,currency,budget",
         },
         timeout=10.0,
     )
@@ -1767,10 +1803,37 @@ def get_trip_cart(
 
     items = cart_response.json()
 
+    selected = httpx.get(
+        f"{settings.supabase_url}/rest/v1/transport_requests",
+        headers=user_headers(token),
+        params={"trip_id": f"eq.{trip_id}", "traveler_id": f"eq.{user.id}",
+                "status": "eq.driver_selected", "select": "id,selected_bid_id"},
+        timeout=10.0,
+    )
+    if selected.is_error:
+        raise HTTPException(status_code=502, detail="Unable to load selected transport")
+
+    transport = []
+    for request in selected.json():
+        bid_id = request.get("selected_bid_id")
+        if bid_id is None:
+            continue
+        bid = httpx.get(
+            f"{settings.supabase_url}/rest/v1/driver_bids",
+            headers=user_headers(token),
+            params={"id": f"eq.{bid_id}", "transport_request_id": f"eq.{request['id']}",
+                    "status": "eq.accepted", "select": "id,bid_amount,currency,vehicle_id"},
+            timeout=10.0,
+        )
+        if bid.is_error:
+            raise HTTPException(status_code=502, detail="Unable to load accepted transport price")
+        transport.extend({"request_id": request["id"], **row} for row in bid.json())
+
     return {
         "trip": trips[0],
         "item_count": len(items),
         "items": items,
+        "transport": transport,
     }
 # =========================================================
 # REMOVE ITEM FROM TRIP CART
@@ -2299,6 +2362,7 @@ def checkout_trip_endpoint(
         headers=user_headers(token),
         params={
             "id": f"eq.{trip_id}",
+            "traveler_id": f"eq.{user.id}",
             "select": "id,trip_name,status,start_date,end_date",
         },
         timeout=10.0,
@@ -2318,32 +2382,7 @@ def checkout_trip_endpoint(
             detail="Trip not found",
         )
 
-    # 2. Make sure cart has at least one item
-    cart_response = httpx.get(
-        f"{settings.supabase_url}/rest/v1/trip_cart_items",
-        headers=user_headers(token),
-        params={
-            "trip_id": f"eq.{trip_id}",
-            "select": "id",
-        },
-        timeout=10.0,
-    )
-
-    if cart_response.status_code >= 400:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Unable to load trip cart",
-        )
-
-    cart_items = cart_response.json()
-
-    if not cart_items:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Trip cart is empty",
-        )
-
-    # 3. Call secure database checkout function
+    # The checkout RPC atomically validates cart items and accepted transport.
     checkout_response = httpx.post(
         f"{settings.supabase_url}/rest/v1/rpc/checkout_trip",
         headers=user_headers(token),
@@ -2401,7 +2440,8 @@ def get_traveler_bookings(
         f"{settings.supabase_url}/rest/v1/bookings",
         headers=user_headers(token),
         params={
-            "select": "*",
+            "traveler_id": f"eq.{user.id}",
+            "select": "*,trips(start_date,end_date)",
             "order": "created_at.desc",
         },
         timeout=10.0,
@@ -2432,6 +2472,7 @@ def get_traveler_booking_details(
         f"{settings.supabase_url}/rest/v1/bookings",
         headers=user_headers(token),
         params={
+            "traveler_id": f"eq.{user.id}",
             "id": f"eq.{booking_id}",
             "select": "*",
         },
@@ -2550,6 +2591,7 @@ def get_booking_cancellations(
         f"{settings.supabase_url}/rest/v1/bookings",
         headers=user_headers(token),
         params={
+            "traveler_id": f"eq.{user.id}",
             "id": f"eq.{booking_id}",
             "select": "id,booking_reference,status,payment_status",
         },

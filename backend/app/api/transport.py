@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
-from datetime import datetime
+from datetime import datetime, timezone
 import httpx
 from app.core.config import get_settings
 from app.core.security import CurrentUser, get_access_token, require_roles
@@ -72,6 +72,8 @@ def open_transport_request(
     current_user: CurrentUser = Depends(require_roles("traveler")),
     token: str = Depends(get_access_token)
 ):
+    if payload.bidding_deadline.tzinfo is None or payload.bidding_deadline <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=422, detail="Bidding deadline must be in the future with a time zone")
     response = httpx.post(
         f"{settings.supabase_url}/rest/v1/rpc/open_transport_request",
         headers=user_headers(token),

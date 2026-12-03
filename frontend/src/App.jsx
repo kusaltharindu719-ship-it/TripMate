@@ -5,6 +5,7 @@ import { EmailAction, EmailCallback } from "./pages/EmailAuth";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import TravelerProfile from "./pages/TravelerProfile";
 import TravelerDashboard from "./pages/TravelerDashboard";
 import CreateTrip from "./pages/CreateTrip";
 import TripDetails from "./pages/TripDetails";
@@ -36,6 +37,7 @@ export default function App() {
         <Route element={<RequireRole role="traveler"/>}>
           <Route path="/traveler" element={<TravelerDashboard/>}/>
           <Route path="/traveler/create-trip" element={<CreateTrip/>}/>
+          <Route path="/traveler/profile" element={<TravelerProfile/>}/>
           <Route path="/traveler/bookings" element={<TravelerBookings/>}/>
           <Route path="/traveler/notifications" element={<TravelerNotifications/>}/>
           <Route path="/traveler/trips/:tripId" element={<TripDetails/>}/>

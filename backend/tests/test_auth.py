@@ -318,6 +318,66 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(database.call_args.kwargs["params"]["traveler_id"], "eq.trusted-id")
         self.assertEqual(database.call_args.kwargs["headers"]["Authorization"], "Bearer offline-token")
 
+    def test_preference_update_preserves_fields_omitted_by_traveler(self):
+        self.resolved_profile("traveler")
+        profile = httpx.Response(200, json=[{"id": "trusted-id", "role": "traveler"}],
+                                 request=httpx.Request("GET", "https://example.invalid"))
+        saved = {"interests": ["hiking"], "accommodation_preferences": {"style": "boutique"}}
+        headers = {"Authorization": "Bearer offline-token"}
+        with patch("app.api.traveler.httpx.get", side_effect=[
+            profile, httpx.Response(200, json=[{"id": 7}]), httpx.Response(200, json=[{"id": 9}]),
+            profile, httpx.Response(200, json=[saved]),
+        ]), patch("app.api.traveler.httpx.patch", return_value=httpx.Response(200, json=[saved])) as update:
+            response = self.client.put("/traveler/trips/7/preferences", headers=headers,
+                                       json={"interests": ["hiking"]})
+            read_back = self.client.get("/traveler/trips/7/preferences", headers=headers)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(update.call_args.kwargs["json"], {"trip_id": 7, "interests": ["hiking"]})
+        self.assertEqual(update.call_args.kwargs["params"], {"trip_id": "eq.7"})
+        self.assertEqual(read_back.json(), saved)
+
+    def test_checkout_delegates_all_service_combinations_to_atomic_rpc(self):
+        self.resolved_profile("traveler")
+        profile = httpx.Response(200, json=[{"id": "trusted-id", "role": "traveler"}],
+                                 request=httpx.Request("GET", "https://example.invalid"))
+        cases = (
+            ("room", 200, {"id": 1, "total_amount": 7500}, 200),
+            ("transport only", 200, {"id": 2, "total_amount": 5000}, 200),
+            ("mixed", 200, {"id": 3, "total_amount": 12500}, 200),
+            ("empty", 400, {"message": "Trip cart is empty and no transport has been selected"}, 400),
+        )
+        for label, upstream_status, booking, expected in cases:
+            with self.subTest(label=label), patch("app.api.traveler.httpx.get", side_effect=[
+                profile, httpx.Response(200, json=[{"id": 7}]),
+            ]) as database, patch("app.api.traveler.httpx.post",
+                                  return_value=httpx.Response(upstream_status, json=booking)) as checkout:
+                response = self.client.post("/traveler/trips/7/checkout",
+                                            headers={"Authorization": "Bearer offline-token"})
+                self.assertEqual(response.status_code, expected)
+                self.assertEqual(database.call_args.kwargs["params"]["traveler_id"], "eq.trusted-id")
+                self.assertTrue(checkout.call_args.args[0].endswith("/rpc/checkout_trip"))
+                self.assertEqual(checkout.call_args.kwargs["json"], {"p_trip_id": 7})
+                if expected == 200:
+                    self.assertEqual(response.json()["booking"], booking)
+
+    def test_traveler_profile_only_updates_own_personal_fields(self):
+        self.resolved_profile("traveler")
+        headers = {"Authorization": "Bearer offline-token"}
+        with patch("app.api.traveler.httpx.patch", return_value=httpx.Response(
+            200, json=[{"id": "trusted-id", "full_name": "Updated", "phone": None}],
+        )) as database:
+            invalid = self.client.patch("/traveler/profile", headers=headers,
+                                        json={"full_name": "Updated", "role": "admin"})
+            self.assertEqual(invalid.status_code, 422)
+            database.assert_not_called()
+            result = self.client.patch("/traveler/profile", headers=headers,
+                                       json={"full_name": " Updated ", "phone": None})
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(result.json()["user"]["role"], "traveler")
+            self.assertEqual(database.call_args.kwargs["params"]["id"], "eq.trusted-id")
+            self.assertEqual(database.call_args.kwargs["json"], {"full_name": "Updated", "phone": None})
+
     def test_token_hash_verification_and_recovery(self):
         self.upstream.side_effect = [
             httpx.Response(200, json=SESSION), httpx.Response(204),

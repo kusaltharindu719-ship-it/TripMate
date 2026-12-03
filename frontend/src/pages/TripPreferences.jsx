@@ -1,66 +1,103 @@
-import { useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import TravelerShell, { Loader } from "../components/TravelerShell";
+import TravelerShell, { ErrorState, Loader } from "../components/TravelerShell";
+import usePageLoad from "../components/usePageLoad";
 import { apiFetch } from "../services/api";
 
 const fields = [
-  ["interests", "Interests", "hiking, culture, beaches"],
-  ["food_preferences", "Food preferences", "Sri Lankan food, seafood"],
-  ["dietary_preferences", "Dietary preferences", "vegetarian, halal"],
-  ["accommodation_preferences", "Accommodation preferences", "boutique hotel, mountain view"],
-  ["transport_preferences", "Transport preferences", "train, private car"],
+  ["interests", "Interests", []],
+  ["food_preferences", "Food preferences", []],
+  ["dietary_preferences", "Dietary preferences", []],
+  ["accommodation_preferences", "Accommodation preferences", {}],
+  ["transport_preferences", "Transport preferences", {}],
+  ["notes", "Notes", ""],
 ];
+
+function format(value) {
+  return value != null && typeof value === "object" ? JSON.stringify(value, null, 2) : (value ?? "");
+}
 
 export default function TripPreferences() {
   const { tripId } = useParams();
+  return <PreferencesForm key={tripId} tripId={tripId} />;
+}
+
+function PreferencesForm({ tripId }) {
   const navigate = useNavigate();
-  const [form, setForm] = useState({
-    interests: "",
-    food_preferences: "",
-    dietary_preferences: "",
-    accommodation_preferences: "",
-    transport_preferences: "",
-    notes: "",
-  });
-  const [loading, setLoading] = useState(true);
+  const endpoint = `/traveler/trips/${tripId}/preferences`;
+  const [stored, setStored] = useState(null);
+  const [form, setForm] = useState({});
+  const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState({ type: "", text: "" });
+  const [message, setMessage] = useState(null);
+  const submitting = useRef(false);
 
-  useEffect(() => {
-    apiFetch(`/traveler/trips/${tripId}/preferences`)
-      .then((d) => {
-        if (d) {
-          setForm({
-            interests: typeof d.interests === "string" ? d.interests : "",
-            food_preferences: typeof d.food_preferences === "string" ? d.food_preferences : "",
-            dietary_preferences: typeof d.dietary_preferences === "string" ? d.dietary_preferences : "",
-            accommodation_preferences:
-              typeof d.accommodation_preferences === "string" ? d.accommodation_preferences : "",
-            transport_preferences:
-              typeof d.transport_preferences === "string" ? d.transport_preferences : "",
-            notes: d.notes || "",
-          });
-        }
-      })
-      .catch((e) => setMsg({ type: "error", text: e.message }))
-      .finally(() => setLoading(false));
-  }, [tripId]);
-
-  async function save(e) {
-    e.preventDefault();
-    setSaving(true);
-    setMsg({ type: "", text: "" });
+  const load = useCallback(async signal => {
+    setLoadError("");
     try {
-      await apiFetch(`/traveler/trips/${tripId}/preferences`, {
-        method: "PUT",
-        body: JSON.stringify(
-          Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim() || null]))
-        ),
-      });
-      setMsg({ type: "success", text: "Preferences saved successfully." });
-    } catch (e) {
-      setMsg({ type: "error", text: e.message });
+      const data = await apiFetch(endpoint, { signal });
+      if (signal.aborted) return;
+      const values = Object.fromEntries(fields.map(([name, , fallback]) => [name, data?.[name] ?? fallback]));
+      setStored(values);
+      setForm(Object.fromEntries(fields.map(([name]) => [name, format(values[name])])));
+    } catch (error) {
+      if (!signal.aborted) setLoadError(error.message);
+    }
+  }, [endpoint]);
+  const retry = usePageLoad(load);
+  const changed = stored ? fields.filter(([name]) => form[name] !== format(stored[name])) : [];
+
+  function toggleInterest(interest) {
+    try {
+      const values = JSON.parse(form.interests);
+      if (!Array.isArray(values)) throw new Error("Expected a list");
+      const next = values.includes(interest) ? values.filter(value => value !== interest) : [...values, interest];
+      setForm(current => ({ ...current, interests: format(next) }));
+      setMessage(null);
+    } catch {
+      setMessage({ type: "error", text: "Correct the interests JSON list before selecting another interest." });
+    }
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    if (!stored || !changed.length || submitting.current) return;
+    setMessage(null);
+    const payload = {};
+    for (const [name, label] of changed) {
+      const value = form[name].trim();
+      const previous = stored[name];
+      if (typeof previous !== "object") {
+        payload[name] = name === "notes" && !value ? null : value;
+        continue;
+      }
+      try {
+        const parsed = JSON.parse(value);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) !== Array.isArray(previous)) {
+          throw new Error("Unexpected preference type");
+        }
+        payload[name] = parsed;
+      } catch {
+        const shape = Array.isArray(previous) ? "array" : "object";
+        setMessage({ type: "error", text: `${label} must be a valid JSON ${shape}.` });
+        return;
+      }
+    }
+
+    submitting.current = true;
+    setSaving(true);
+    try {
+      const saved = await apiFetch(endpoint, { method: "PUT", body: JSON.stringify(payload) });
+      const next = Object.fromEntries(fields.map(([name]) => [
+        name, Object.hasOwn(saved ?? {}, name) ? saved[name] : (Object.hasOwn(payload, name) ? payload[name] : stored[name]),
+      ]));
+      setStored(next);
+      setForm(Object.fromEntries(fields.map(([name]) => [name, format(next[name])])));
+      setMessage({ type: "success", text: "Preferences saved successfully." });
+    } catch (error) {
+      setMessage({ type: "error", text: error.message });
     } finally {
+      submitting.current = false;
       setSaving(false);
     }
   }
@@ -70,38 +107,38 @@ export default function TripPreferences() {
       eyebrow="PERSONALIZATION"
       title="Trip preferences"
       subtitle="Help TripMate understand the experience you want."
-      actions={
-        <button className="btn btn-light" onClick={() => navigate(`/traveler/trips/${tripId}`)}>
-          ← Back to trip
-        </button>
-      }
+      actions={<button className="btn btn-light" onClick={() => navigate(`/traveler/trips/${tripId}`)}>← Back to trip</button>}
     >
-      {loading ? (
-        <Loader />
-      ) : (
+      {loadError && <ErrorState message={loadError} onRetry={retry} />}
+      {!stored && !loadError && <Loader />}
+      {stored && (
         <section className="form-card">
-          {msg.text && <div className={`alert alert-${msg.type}`}>{msg.text}</div>}
+          {message && <div role={message.type === "error" ? "alert" : "status"} className={`alert alert-${message.type}`}>{message.text}</div>}
           <form className="pro-form" onSubmit={save}>
-            {fields.map(([name, label, ph]) => (
-              <div className="field full" key={name}>
-                <label>{label}</label>
-                <input
-                  value={form[name]}
-                  onChange={(e) => setForm({ ...form, [name]: e.target.value })}
-                  placeholder={`Example: ${ph}`}
-                />
+            {Array.isArray(stored.interests) && <div className="field full">
+              <span>Popular interests</span>
+              <div className="tw-controls">
+                {["Hiking", "Nature", "Wildlife", "Culture", "Beaches", "Photography"].map(interest =>
+                  <button key={interest} type="button" className="btn btn-light" disabled={saving}
+                    onClick={() => toggleInterest(interest.toLowerCase())}>{interest}</button>)}
               </div>
-            ))}
-            <div className="field full">
-              <label>Notes</label>
-              <textarea
-                rows="5"
-                value={form.notes}
-                onChange={(e) => setForm({ ...form, notes: e.target.value })}
-              />
-            </div>
+            </div>}
+            {fields.map(([name, label]) => {
+              const structured = stored[name] !== null && typeof stored[name] === "object";
+              const props = {
+                id: name,
+                value: form[name],
+                disabled: saving,
+                onChange: event => setForm(current => ({ ...current, [name]: event.target.value })),
+              };
+              return <div className="field full" key={name}>
+                <label htmlFor={name}>{label}</label>
+                {structured || name === "notes" ? <textarea {...props} rows={name === "notes" ? 5 : 3} /> : <input {...props} />}
+                {structured && <small>{Array.isArray(stored[name]) ? 'JSON list, for example ["hiking"].' : 'JSON object, for example {"style":"boutique"}.'}</small>}
+              </div>;
+            })}
             <div className="form-actions full">
-              <button className="btn btn-primary" disabled={saving}>
+              <button className="btn btn-primary" disabled={saving || !changed.length}>
                 {saving ? "Saving..." : "Save preferences"}
               </button>
             </div>
