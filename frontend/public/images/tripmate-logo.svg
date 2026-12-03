@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="TripMate logo">
+  <defs>
+    <clipPath id="disc"><circle cx="50" cy="50" r="48"/></clipPath>
+    <linearGradient id="sunset" x1="0" y1="0" x2="0.8" y2="1"><stop stop-color="#FFBA69"/><stop offset=".55" stop-color="#FF914D"/><stop offset="1" stop-color="#F36B6A"/></linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2=".3" y2="1"><stop stop-color="#9166EE"/><stop offset=".52" stop-color="#635DF5"/><stop offset="1" stop-color="#3479F6"/></linearGradient>
+    <linearGradient id="coral" x2="1" y2="1"><stop stop-color="#E58B80"/><stop offset="1" stop-color="#77438C"/></linearGradient>
+  </defs>
+  <g clip-path="url(#disc)">
+    <circle cx="50" cy="50" r="48" fill="url(#sunset)"/>
+    <path d="M-3 75 L20 55 Q23 52 27 56 L39 67 L33 56 Q27 49 31 42 Q36 33 43 26 Q48 21 54 27 Q61 34 65 43 L71 47 Q76 49 80 58 L103 76 V105 H-3Z" fill="#19253B"/>
+    <path d="M8 77 L22 61 L31 69 L40 73 L27 84 L14 83Z" fill="url(#coral)"/>
+    <path d="M12 83 Q25 77 37 72 L46 65 L55 68 L70 55 L88 71 L103 82 V105 H0Z" fill="url(#blue)"/>
+  </g>
+</svg>

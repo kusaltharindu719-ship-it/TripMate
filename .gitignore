@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.venv/
+node_modules/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.log
+*.tmp
+*.tsbuildinfo
+.cache/
+coverage/
+dist/
+dist-ssr/

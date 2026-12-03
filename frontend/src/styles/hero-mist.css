@@ -1,0 +1,81 @@
+.wall-home-scene {
+  --mist-rgb: 242 248 255;
+  --mist-wisp: #eaf5ff;
+  --mist-ink: #10243d;
+  --mist-body-ink: #344861;
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  background: #fff;
+}
+
+.wall-home-scene[data-theme="light"] {
+  --mist-rgb: 255 251 247;
+  --mist-wisp: #fff7ef;
+  --mist-ink: #13243a;
+  --mist-body-ink: #35465a;
+}
+
+.wall-hero-mist {
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 0;
+  height: 55%;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(180deg,
+    transparent 0%, rgb(var(--mist-rgb) / .10) 18%,
+    rgb(var(--mist-rgb) / .59) 35%, rgb(var(--mist-rgb) / .94) 55%,
+    #fff 87%);
+}
+
+.wall-mist-layer {
+  position: absolute;
+  display: block;
+  background: var(--mist-wisp);
+  /* Alpha extracted from the natural cloud banks in the existing Sigiriya poster. */
+  mask: url("/images/sigiriya-mist-mask.webp") center / 100% 100% no-repeat;
+  animation: wall-mist-drift var(--mist-duration) ease-in-out infinite alternate;
+}
+
+.wall-mist-distant {
+  --mist-duration: 63s;
+  --mist-travel: 4%;
+  inset: -5% 18% auto -16%;
+  height: 55%;
+  opacity: .48;
+}
+
+.wall-mist-middle {
+  --mist-duration: 47s;
+  --mist-travel: -6%;
+  inset: 9% -17% auto 26%;
+  height: 57%;
+  opacity: .68;
+  scale: -1 1;
+}
+
+.wall-mist-near {
+  --mist-duration: 36s;
+  --mist-travel: 8%;
+  inset: 29% 1% auto -15%;
+  height: 51%;
+  background: #fff;
+  opacity: .85;
+}
+
+@keyframes wall-mist-drift {
+  from { translate: calc(var(--mist-travel) * -.5) 0; }
+  to { translate: var(--mist-travel) 3%; }
+}
+
+@media (max-width: 700px) {
+  .wall-hero-mist { height: 54%; }
+  .wall-mist-distant { inset-inline: -32% 0; }
+  .wall-mist-middle { inset-inline: 3% -38%; }
+  .wall-mist-near { inset-inline: -40% -12%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wall-mist-layer { animation: none; }
+}
