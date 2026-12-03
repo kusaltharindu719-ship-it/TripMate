@@ -11,6 +11,7 @@ import CreateTrip from "./pages/CreateTrip";
 import TripDetails from "./pages/TripDetails";
 import TripPreferences from "./pages/TripPreferences";
 import TripDestinations from "./pages/TripDestinations";
+import AccommodationDetails from "./pages/AccommodationDetails";
 import TripAccommodations from "./pages/TripAccommodations";
 import TripRestaurants from "./pages/TripRestaurants";
 import TripTransport from "./pages/TripTransport";
@@ -43,6 +44,7 @@ export default function App() {
           <Route path="/traveler/trips/:tripId" element={<TripDetails/>}/>
           <Route path="/traveler/trips/:tripId/preferences" element={<TripPreferences/>}/>
           <Route path="/traveler/trips/:tripId/destinations" element={<TripDestinations/>}/>
+          <Route path="/traveler/trips/:tripId/accommodations/:accommodationId" element={<AccommodationDetails/>}/>
           <Route path="/traveler/trips/:tripId/accommodations" element={<TripAccommodations/>}/>
           <Route path="/traveler/trips/:tripId/restaurants" element={<TripRestaurants/>}/>
           <Route path="/traveler/trips/:tripId/transport" element={<TripTransport/>}/>

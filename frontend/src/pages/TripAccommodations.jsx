@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import TravelerShell, { EmptyState, Loader } from "../components/TravelerShell";
 import { apiFetch } from "../services/api";
 
@@ -163,6 +163,7 @@ export default function TripAccommodations() {
                   <div className="eyebrow">ACCOMMODATION</div>
                   <h3>{a.name}</h3>
                   <p>{a.address || "Sri Lanka"}</p>
+                  <Link className="btn btn-light" to={`/traveler/trips/${tripId}/accommodations/${a.id}`}>Property details</Link>
                   <button className="btn btn-dark btn-full" onClick={() => open(a)}>
                     View rooms →
                   </button>
